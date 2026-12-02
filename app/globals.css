@@ -1060,7 +1060,7 @@ h3 {
 }
 
 .guide-upload-dialog {
-	animation: admin-dialog-in 150ms ease-out both;
+	animation: admin-dialog-in 200ms ease-out both;
 }
 
 .guide-video-dialog {
@@ -1143,6 +1143,7 @@ h3 {
 	border: 1px solid var(--line);
 	border-radius: 0.75rem;
 	padding: 1rem;
+	transition: margin-top 220ms ease, height 220ms ease, padding 220ms ease;
 }
 
 .guide-checklist-editor-content {
@@ -3289,6 +3290,7 @@ body:has(.admin-notes) {
 	padding: clamp(1.25rem, 4vw, 2rem);
 	position: relative;
 	width: 100%;
+	transition: padding 220ms ease, height 220ms ease;
 }
 
 .admin-physicians-panel,
@@ -3303,6 +3305,7 @@ body:has(.admin-notes) {
 	padding: clamp(1.25rem, 4vw, 2rem);
 	position: relative;
 	width: 100%;
+	transition: padding 220ms ease, height 220ms ease;
 }
 
 .admin-partners-panel {

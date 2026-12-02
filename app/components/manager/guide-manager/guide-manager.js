@@ -1167,12 +1167,12 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                       className="h-4 w-4 accent-teal-700"
                     />
                     <span>Partner viewable</span>
-                    {formData.partnerViewable && (
-                      <div className="guide-checklist-editor-content">
-                        <p>This folder is viewable by partners.</p>
-                      </div>
-                    )}
                   </label>
+                  {formData.partnerViewable && (
+                    <div className="guide-checklist-editor-content">
+                      <p>This folder is viewable by partners.</p>
+                    </div>
+                  )}
                 </section>
               )}
               {formData.type === "file" ? (
