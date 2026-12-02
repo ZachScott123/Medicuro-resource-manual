@@ -1059,6 +1059,10 @@ h3 {
 	color: var(--ink);
 }
 
+.guide-upload-dialog {
+	animation: form-dialog-in 220ms ease-out both;
+}
+
 .guide-video-dialog {
 	background: #f8fcfc;
 	border-radius: 0.75rem;
@@ -1070,11 +1074,13 @@ h3 {
 	overflow-y: auto;
 	padding: 1rem;
 	width: 100%;
+	animation: form-dialog-in 220ms ease-out both;
 }
 
 .guide-pdf-dialog {
 	background: #ffffff;
 	padding: 1rem 0 0;
+	animation: form-dialog-in 220ms ease-out both;
 }
 
 .guide-pdf-preview-header {
@@ -3519,6 +3525,17 @@ body:has(.admin-notes) {
 	}
 }
 
+@keyframes form-dialog-in {
+	from {
+		opacity: 0;
+		transform: translateY(0.75rem) scale(0.85);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
 .profile-edit-drawer-layer {
 	display: flex;
 	inset: 0;
@@ -4119,10 +4136,6 @@ body:has(.admin-notes) {
 	.profile-form-fields {
 		grid-template-columns: 1fr;
 	}
-}
-
-@media (max-width: 385px) {
-	
 }
 
 @media (min-width: 861px) {
