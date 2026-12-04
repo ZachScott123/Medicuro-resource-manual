@@ -166,7 +166,7 @@ export default function UserAccessLists({ onListsChange }) {
                   type="button"
                   disabled={Boolean(savingList)}
                   onClick={() => saveList(key)}>
-                  {savingList === key ? "Saving..." : "Save changes"}
+                  {savingList === key ? "Saving..." : "Save Staff"}
                 </button>
               </footer>
             </section>

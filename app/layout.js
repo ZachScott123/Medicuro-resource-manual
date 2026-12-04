@@ -122,8 +122,8 @@ export default function RootLayout({ children }) {
                   )}
                   {(isLoggedIn && (isAuthorized || isPhysicianSpecialist)) && (
                     <>
-                      <NavLink className={isAdminPage ? "admin-sidebar-link" : "nav-link-header"} href="/medicuro-guides" onClick={() => setIsNavOpen(false)}>
-                        Guides
+                      <NavLink className={isAdminPage ? "admin-sidebar-link" : "nav-link-header"} href="/medicuro-resources" onClick={() => setIsNavOpen(false)}>
+                        Resources
                         {isAdminPage && <FiArrowRight className="admin-sidebar-arrow" aria-hidden="true" />}
                       </NavLink>
                       <NavLink className={isAdminPage ? "admin-sidebar-link" : "nav-link-header"} href="/staff-profiles" onClick={() => setIsNavOpen(false)}>
@@ -183,7 +183,7 @@ export default function RootLayout({ children }) {
               )}
               {(isLoggedIn && (isAuthorized || isPhysicianSpecialist)) && (
                 <>
-                  <NavLink className="nav-link-footer" href="/medicuro-guides">Guides</NavLink>
+                  <NavLink className="nav-link-footer" href="/medicuro-resources">Resources</NavLink>
                   <div className="nav-spacer">|</div>                
                 </>
               )}

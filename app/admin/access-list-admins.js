@@ -159,7 +159,7 @@ export default function AdminAccessLists({ onListsChange }) {
                   type="button"
                   disabled={Boolean(savingList)}
                   onClick={() => saveList(key)}>
-                  {savingList === key ? "Saving..." : "Save changes"}
+                  {savingList === key ? "Saving..." : "Save Partners"}
                 </button>
               </footer>
             </section>

@@ -387,6 +387,7 @@ h3 {
 	padding: 0.9rem 1.05rem;
 	transition: border-color 160ms ease, box-shadow 160ms ease;
 	width: 100%;
+	letter-spacing: 0.3px;
 }
 
 .guide-search:focus-within {
@@ -848,6 +849,7 @@ h3 {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	letter-spacing: 0.3px;
 }
 
 .guide-card-folder svg {
@@ -1143,7 +1145,7 @@ h3 {
 	border: 1px solid var(--line);
 	border-radius: 0.75rem;
 	padding: 1rem;
-	transition: margin-top 220ms ease, height 220ms ease, padding 220ms ease;
+	transition: margin-top 220ms ease, height 220ms ease-out, padding 220ms ease;
 }
 
 .guide-checklist-editor-content {
@@ -1642,7 +1644,6 @@ h3 {
 	position: relative;
 	z-index: 1;
 	cursor: default;
-	animation: login-panel-in 700ms ease-out both;
 }
 
 .home-hero-kicker {
@@ -1674,6 +1675,7 @@ h3 {
 	line-height: 1.7;
 	margin-top: 1.5rem;
 	max-width: 500px;
+	font-family: "Outfit", sans-serif;
 }
 
 .home-hero-actions {
@@ -1722,13 +1724,18 @@ h3 {
 	display: flex;
 	gap: 1.25rem;
 	margin: 0 calc(50% - 50vw) 5rem;
-	margin-bottom: 3.5rem;
+	margin-bottom: 0;
 	padding: clamp(6rem, 5vw, 4.5rem) clamp(1.5rem, 6vw, 6rem);
 	cursor: default;
 }
 
 .privacy-panel .eyebrow {
 	color: #d0eaff;
+}
+
+.privacy-icon {
+	background: transparent;
+	color: #1969b0;
 }
 
 .privacy-icon,
@@ -1761,11 +1768,12 @@ h3 {
 
 .privacy-panel p {
 	color: var(--ink);
-	font-size: 1.02rem;
+	font-size: 1.1rem;
 	line-height: 1.65;
 	margin-top: 0.7rem;
-	max-width: 700px;
+	max-width: 650px;
 	letter-spacing: 0.3px;
+	font-family: "Outfit", sans-serif;
 }
 
 .home-section {
@@ -1839,8 +1847,9 @@ body:has(.home-page) .page-footer {
 	color: inherit;
 	font-size: 1.02rem;
 	line-height: 1.7;
-	margin-top: 1rem;
+	margin-top: 2.5rem;
 	max-width: 44rem;
+	font-family: "Outfit", sans-serif;
 }
 
 .home-profile-grid {
@@ -1889,7 +1898,7 @@ body:has(.home-page) .page-footer {
 .home-profile-icon {
 	align-items: center;
 	border-radius: 0.9rem;
-	color: #00a370;
+	color: #00afa0;
 	display: flex;
 	font-size: 2rem;
 	grid-area: icon;
@@ -1920,11 +1929,12 @@ body:has(.home-page) .page-footer {
 	font-size: 0.9rem;
 	grid-area: copy;
 	line-height: 1.65;
+	font-family: "Outfit", sans-serif;
 }
 
 .home-profile-link {
 	align-items: center;
-	color: #00a370;
+	color: #00afa0;
 	display: inline-flex;
 	font-weight: 750;
 	gap: 0.55rem;
@@ -1955,20 +1965,56 @@ body:has(.home-page) .page-footer {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.privacy-icon.is-visible {
-		animation: login-panel-in 700ms ease-out both;
+	.scroll-reveal.is-visible {
+		animation: scroll-content-in1 450ms ease-out both, scroll-content-in2 750ms ease-out both;
 	}
 
-	.privacy-panel-content.is-visible {
-		animation: login-panel-in 700ms ease-out both;
+	.home-hero p.is-visible,
+	.privacy-panel p.is-visible,
+	.home-profile-intro p.is-visible,
+	.home-context-intro p.is-visible,
+	.directory-hero p.is-visible {
+		animation-delay: 220ms;
 	}
 
-	.home-context.is-visible {
-		animation: login-panel-in 700ms ease-out both;
+	.home-hero-action:nth-child(1).is-visible,
+	.home-context-action.is-visible {
+		animation-delay: 1000ms;
 	}
 
-	.home-profile-panel.is-visible {
-		animation: login-panel-in 700ms ease-out both;
+	.home-hero-action:nth-child(2).is-visible {
+		animation-delay: 1200ms;
+	}
+
+	.home-profile-grid article:nth-child(1).is-visible,
+	.home-context-notes article:nth-child(1).is-visible {
+		animation-delay: 660ms;
+	}
+
+	.home-profile-grid article:nth-child(2).is-visible,
+	.home-context-notes article:nth-child(2).is-visible {
+		animation-delay: 880ms;
+	}
+
+	.home-profile-grid article:nth-child(3).is-visible,
+	.home-context-notes article:nth-child(3).is-visible {
+		animation-delay: 1100ms;
+	}
+
+	.admin-notes article:nth-child(1).is-visible {
+		animation-delay: 220ms;
+	}
+	
+	.admin-notes article:nth-child(2).is-visible {
+		animation-delay: 440ms;
+	}
+
+	.admin-notes article:nth-child(3).is-visible {
+		animation-delay: 660ms;
+	}
+
+	.admin-notes article:nth-child(4).is-visible {
+		animation-delay: 880ms;
 	}
 }
 
@@ -1995,6 +2041,7 @@ body:has(.home-page) .page-footer {
 	line-height: 1.7;
 	margin-top: 1rem;
 	max-width: 44rem;
+	font-family: "Outfit", sans-serif;
 }
 
 .home-context-link {
@@ -2026,7 +2073,7 @@ body:has(.home-page) .page-footer {
 
 .home-context-notes article {
 	background: #ffffff;
-	border: 1.5px solid #46d2d7b9;
+	border: 1.5px solid #54c3b4b9;
 	border-radius: 1.2rem;
 	display: grid;
 	gap: 0.9rem 0.75rem;
@@ -2094,6 +2141,7 @@ body:has(.home-page) .page-footer {
 	font-size: 0.9rem;
 	grid-area: copy;
 	line-height: 1.65;
+	font-family: "Outfit", sans-serif;
 }
 
 .section-heading {
@@ -3181,6 +3229,7 @@ body:has(.admin-notes) {
 	font-size: 0.8rem;
 	line-height: 1.5;
 	margin-top: 0.45rem;
+	letter-spacing: 0.3px;
 }
 
 .admin-notes-btn {
@@ -3290,7 +3339,7 @@ body:has(.admin-notes) {
 	padding: clamp(1.25rem, 4vw, 2rem);
 	position: relative;
 	width: 100%;
-	transition: padding 220ms ease, height 220ms ease;
+	transition: padding 220ms ease, height 220ms ease-out;
 }
 
 .admin-physicians-panel,
@@ -3305,7 +3354,7 @@ body:has(.admin-notes) {
 	padding: clamp(1.25rem, 4vw, 2rem);
 	position: relative;
 	width: 100%;
-	transition: padding 220ms ease, height 220ms ease;
+	transition: padding 220ms ease, height 220ms ease-out;
 }
 
 .admin-partners-panel {
@@ -3472,6 +3521,23 @@ body:has(.admin-notes) {
 }
 
 /* ----- Keyframes for Animated UI ----- */
+@keyframes scroll-content-in1 {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes scroll-content-in2 {
+    from {
+        transform: translateY(1.25rem);
+    }
+    to {
+        transform: translateY(0);
+    }
+}
 
 @keyframes fade-content-in {
     from {

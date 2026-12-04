@@ -7,6 +7,7 @@ import UserAccessLists from "./access-list-users";
 import StaffManager from "@/app/components/manager/staff-manager/staff-manager";
 import PhysicianManager from "@/app/components/manager/physician-manager/physician-manager";
 import SpecialistManager from "@/app/components/manager/specialist-manager/specialist-manager";
+import ScrollRevealSection from "@/app/components/scroll-reveal-section";
 
 export default function AdminNotes({ isEditor = false }) {
   const [openMenu, setOpenMenu] = useState("");
@@ -48,7 +49,7 @@ export default function AdminNotes({ isEditor = false }) {
   return (
     <>
       <div className="admin-notes">
-        <article>
+        <ScrollRevealSection as="article">
           <div className="admin-note-stat">
             <strong className="admin-note-count">{counts?.staff ?? "—"}</strong>
             <button
@@ -65,8 +66,8 @@ export default function AdminNotes({ isEditor = false }) {
           </div>
           <p>Manage Authenticated Staff Members</p>
           <small>Team and staff member accounts.</small>
-        </article>
-        <article>
+        </ScrollRevealSection>
+        <ScrollRevealSection as="article">
           <div className="admin-note-stat">
             <strong className="admin-note-count">{counts?.partners ?? "—"}</strong>
             <button
@@ -83,8 +84,8 @@ export default function AdminNotes({ isEditor = false }) {
           </div>
           <p>Manage Authenticated Partners</p>
           <small>Physician and specialist partner accounts.</small>
-        </article>
-        <article>
+        </ScrollRevealSection>
+        <ScrollRevealSection as="article">
           <div className="admin-note-stat">
             <strong className="admin-note-count">{counts?.accounts ?? "—"}</strong>
             <button
@@ -101,8 +102,8 @@ export default function AdminNotes({ isEditor = false }) {
           </div>
           <p>Manage User Accounts</p>
           <small>Accounts with access to internal resources.</small>
-        </article>
-        <article>
+        </ScrollRevealSection>
+        <ScrollRevealSection as="article">
           <div className="admin-note-stat">
             <strong className="admin-note-count">{counts?.administrators ?? "—"}</strong>
             <button
@@ -119,7 +120,7 @@ export default function AdminNotes({ isEditor = false }) {
           </div>
           <p>Manage Administrative Users</p>
           <small>Users who maintain workspace content.</small>
-        </article>
+        </ScrollRevealSection>
       </div>
 
       {countsError && (

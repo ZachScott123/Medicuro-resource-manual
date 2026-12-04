@@ -609,7 +609,7 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                 title="Upload a guide"
               >
                 <FiUpload aria-hidden="true" />
-                <span>Upload Guide</span>
+                <span>Upload Item</span>
               </button>
             )}
             {canUpload && selectedFolder === linksFolder && (
@@ -633,7 +633,7 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                 >
                   <span className="guide-folder-card-icon"><FiGrid aria-hidden="true" /></span>
                   <span className="guide-folder-card-copy">
-                    <strong>View All Guides</strong>
+                    <strong>View All Items</strong>
                     <small><b>{libraryGuides.length}</b> {libraryGuides.length === 1 ? "item" : "items"}</small>
                   </span>
                 </button>
@@ -698,7 +698,7 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                       {selectedFolder === linksFolder ? "Resource library" : selectedFolder === allFolders ? "Library" : query ? "Search results" : "Folder"}
                     </span>
                     <h2 className="guide-folder-title">
-                      {selectedFolder === linksFolder ? "Links" : selectedFolder === allFolders ? "All guides" : selectedFolder || "Search results"}
+                      {selectedFolder === linksFolder ? "Links" : selectedFolder === allFolders ? "All items" : selectedFolder || "Search results"}
                     </h2>
                   </div>
                 </div>
@@ -1022,7 +1022,7 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
           <div className="guide-upload-dialog w-full max-w-xl rounded-xl bg-white p-6 text-[#123243] shadow-2xl">
             <div className="mb-6 flex items-center justify-between gap-4">
               <h2 id="guide-form-title" className="text-2xl font-bold">
-                {editingGuide ? formData.type === "link" ? "Edit Link" : "Edit Guide" : formData.type === "link" ? "Add Link" : "Upload Guide"}
+                {editingGuide ? formData.type === "link" ? "Edit Link" : "Edit Guide" : formData.type === "link" ? "Add Link" : "Upload Item"}
               </h2>
               <button type="button" onClick={closeForm} className="admin-menu-close" aria-label="Close form">
                 <FiX size={22} aria-hidden="true" />
@@ -1170,7 +1170,7 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                   </label>
                   {formData.partnerViewable && (
                     <div className="guide-checklist-editor-content">
-                      <p>This folder is viewable by partners.</p>
+                      <p style="margin-bottom: 0;">This folder is viewable by partners.</p>
                     </div>
                   )}
                 </section>
