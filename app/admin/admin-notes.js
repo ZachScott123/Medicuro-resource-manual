@@ -229,7 +229,42 @@ export default function AdminNotes({ isEditor = false }) {
                     <FiX aria-hidden="true" />
                   </button>
                 </div>
-                <UserAccessLists onListsChange={refreshCounts} />
+                <nav className="admin-menu-links" aria-label="User account types">
+                  <button className="admin-menu-link" type="button" onClick={() => setOpenMenu("account-staff")}>
+                    <span>Manage staff accounts</span>
+                    <FiArrowRight aria-hidden="true" />
+                  </button>
+                  <button className="admin-menu-link" type="button" onClick={() => setOpenMenu("account-partners")}>
+                    <span>Manage partner accounts</span>
+                    <FiArrowRight aria-hidden="true" />
+                  </button>
+                </nav>
+              </>
+            )}
+
+            {(openMenu === "account-staff" || openMenu === "account-partners") && (
+              <>
+                <div className="admin-menu-heading">
+                  <img src="/medicuro-logo-default.png" alt="Medicuro" className="admin-menu-logo"/>
+                  <h2 id={`admin-${openMenu}-title`}>
+                    {openMenu === "account-staff" ? "Staff Accounts" : "Partner Accounts"}
+                  </h2>
+                  <button
+                    className="admin-menu-close"
+                    type="button"
+                    aria-label="Close user accounts menu"
+                    onClick={() => setOpenMenu("")}>
+                    <FiX aria-hidden="true" />
+                  </button>
+                </div>
+                <button className="admin-account-back" type="button" onClick={() => setOpenMenu("accounts")}>
+                  <FiArrowLeft aria-hidden="true" />
+                  Back to account types
+                </button>
+                <UserAccessLists
+                  list={openMenu === "account-staff" ? "staff" : "partners"}
+                  onListsChange={refreshCounts}
+                />
               </>
             )}
 

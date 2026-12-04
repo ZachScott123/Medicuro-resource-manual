@@ -1128,6 +1128,7 @@ h3 {
 	padding: 0.85rem;
 	border-top: 1px solid var(--line);
 	background: #ffffff;
+	border-radius: 0rem 0rem 1rem 1rem;
 }
 
 .guide-preview-checklist ul,
@@ -3424,6 +3425,20 @@ body:has(.admin-notes) {
 	border-radius: 1rem;
 	box-shadow: 0 24px 72px #12324347;
 	max-height: calc(100vh - 2rem);
+	max-width: min(32rem, 100%);
+	overflow-y: auto;
+	padding: clamp(1.25rem, 4vw, 2rem);
+	position: relative;
+	width: 100%;
+}
+
+.admin-account-staff-panel,
+.admin-account-partners-panel {
+	animation: admin-dialog-in 220ms ease-out both;
+	background: linear-gradient(145deg, #f1fdff 0%, #ffffff 82%);
+	border-radius: 1rem;
+	box-shadow: 0 24px 72px #12324347;
+	max-height: calc(100vh - 2rem);
 	max-width: min(50rem, 100%);
 	overflow-y: auto;
 	padding: clamp(1.25rem, 4vw, 2rem);
@@ -3482,6 +3497,26 @@ body:has(.admin-notes) {
 	gap: 0.35rem;
 	padding-top: 1rem;
 	transition: transform 180ms ease;
+}
+
+.admin-account-back {
+	align-items: center;
+	background: transparent;
+	border: 0;
+	border-radius: 0.35rem;
+	color: var(--muted-ink);
+	cursor: pointer;
+	display: inline-flex;
+	font: inherit;
+	gap: 0.4rem;
+	margin-top: 0.8rem;
+	padding: 0.4rem 0.5rem;
+}
+
+.admin-account-back:hover,
+.admin-account-back:focus-visible {
+	background: #e1f2ff;
+	color: var(--ink);
 }
 
 .admin-menu-link:hover:nth-child(even) > svg:last-child {

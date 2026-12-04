@@ -23,7 +23,7 @@ const emptyLists = {
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function UserAccessLists({ onListsChange }) {
+export default function UserAccessLists({ list = "staff", onListsChange }) {
   const [emailLists, setEmailLists] = useState(emptyLists);
   const [emailInputs, setEmailInputs] = useState({ staff: "", partners: "", administrators: "" });
   const [isLoading, setIsLoading] = useState(true);
@@ -107,12 +107,16 @@ export default function UserAccessLists({ onListsChange }) {
     }
   }
 
+  const selectedGroup = accessGroups.find((group) => group.key === list);
+
   return (
     <section className="admin-access" aria-labelledby="admin-access-title">
       <header className="admin-access-heading">
         <div>
-          <h2 id="admin-access-title">Manage User Access</h2>
-          <p>Add or remove the user email addresses allowed into each part of the site.</p>
+          <h2 id="admin-access-title">
+            Manage {list === "partners" ? "Partner" : "Staff"} Accounts
+          </h2>
+          <p>{selectedGroup?.description || "Add or remove account email addresses."}</p>
         </div>
       </header>
 
@@ -124,7 +128,7 @@ export default function UserAccessLists({ onListsChange }) {
         <p className="admin-access-status" role="status">Access lists are unavailable. Reload the page to try again.</p>
       ) : (
         <div className="admin-access-groups">
-          {accessGroups.map(({ key, title, description }) => (
+          {accessGroups.filter((group) => group.key === list).map(({ key, title, description }) => (
             <section className="admin-access-group" key={key} aria-labelledby={`access-${key}-title`}>
               <header>
                 <h3 id={`access-${key}-title`}>{title}</h3>
@@ -166,7 +170,7 @@ export default function UserAccessLists({ onListsChange }) {
                   type="button"
                   disabled={Boolean(savingList)}
                   onClick={() => saveList(key)}>
-                  {savingList === key ? "Saving..." : "Save Staff"}
+                  {savingList === key ? "Saving..." : `Save ${key === "staff" ? "Staff" : "Partners"}`}
                 </button>
               </footer>
             </section>
