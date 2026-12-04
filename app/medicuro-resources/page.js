@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import GuideManager from "@/app/components/manager/guide-manager/guide-manager";
 import { getCurrentUser } from "@/app/lib/current-user";
+import ScrollRevealSection from "@/app/components/scroll-reveal-section";
 
 export default async function Guides() {
   const { authenticated, isAuthorized, isPhysicianSpecialist, isEditor } = await getCurrentUser();
@@ -19,7 +20,9 @@ export default async function Guides() {
         <div className="directory-hero-copy">
           <div className="eyebrow">— Medicuro guides —</div>
           <h1>Care Delivery Resources</h1>
-          <p>Find the clinic procedures and reference materials you need. Search by topic or browse folders to get started.</p>
+          <ScrollRevealSection as="p">
+            Find the clinic procedures and reference materials you need. Search by topic or browse folders to get started.
+          </ScrollRevealSection>
         </div>
       </section>
       <GuideManager

@@ -1673,7 +1673,7 @@ h3 {
 	color: var(--muted-ink);
 	font-size: clamp(1rem, 2vw, 1.1rem);
 	line-height: 1.7;
-	margin-top: 1.5rem;
+	margin-top: 2rem;
 	max-width: 500px;
 	font-family: "Outfit", sans-serif;
 }
@@ -1770,7 +1770,7 @@ h3 {
 	color: var(--ink);
 	font-size: 1.1rem;
 	line-height: 1.65;
-	margin-top: 0.7rem;
+	margin-top: 2rem;
 	max-width: 650px;
 	letter-spacing: 0.3px;
 	font-family: "Outfit", sans-serif;
@@ -1847,7 +1847,7 @@ body:has(.home-page) .page-footer {
 	color: inherit;
 	font-size: 1.02rem;
 	line-height: 1.7;
-	margin-top: 2.5rem;
+	margin-top: 2rem;
 	max-width: 44rem;
 	font-family: "Outfit", sans-serif;
 }
@@ -2039,7 +2039,7 @@ body:has(.home-page) .page-footer {
 	color: var(--muted-ink);
 	font-size: 1.02rem;
 	line-height: 1.7;
-	margin-top: 1rem;
+	margin-top: 2rem;
 	max-width: 44rem;
 	font-family: "Outfit", sans-serif;
 }
