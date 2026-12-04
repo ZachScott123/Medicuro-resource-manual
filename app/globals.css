@@ -2238,7 +2238,13 @@ body:has(.home-page) .page-footer {
 }
 
 .page-footer span {
-	color: var(--teal);
+	color: #0000;
+	-webkit-text-fill-color: transparent;
+	background: linear-gradient(190deg, #009add, #21c598);
+	-webkit-background-clip: text;
+	background-clip: text;
+	font-family: Avenir Next, Trebuchet MS, sans-serif;
+	font-weight: 400;
 }
 
 .page-footer .brand-logo,
@@ -2417,7 +2423,7 @@ body:has(.admin-notes) .page-footer {
 
 .login-panel-behind {
 	align-items: center;
-	background: linear-gradient(180deg, #57b2dc, #2173c6);
+	background: linear-gradient(310deg, #0061cfe4 0%, #05c5b2f7 90%);
 	bottom: 0;
 	display: flex;
 	justify-content: center;

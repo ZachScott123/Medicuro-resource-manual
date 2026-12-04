@@ -46,6 +46,40 @@ export default async function Home() {
         </ScrollRevealSection>
       </div>
 
+      <ScrollRevealSection className="home-context" aria-labelledby="context-title">
+        <ScrollRevealSection as="div" className="home-context-intro">
+          <h2 id="context-title">The Right Guidance, Simplified.</h2>
+          <ScrollRevealSection as="p">
+            Keep essential care documents together in a clear, easily searchable library, so your team can spend less time looking for information and more time moving care forward.
+          </ScrollRevealSection>
+          {canViewGuides && (
+            <ScrollRevealSection as="div" className="home-context-action">
+              <Link href="/medicuro-resources" className="home-context-link">
+                Explore the resource library <FiArrowUpRight aria-hidden="true" />
+              </Link>
+            </ScrollRevealSection>
+          )}
+        </ScrollRevealSection>
+
+        <div className="home-context-notes">
+          <ScrollRevealSection as="article">
+            <span className="home-context-icon"><FiFolder aria-hidden="true" /></span>
+            <h3>Folders that Make Sense</h3>
+            <p>Group items by topic or workflow, keeping related resources together and easier to navigate.</p>
+          </ScrollRevealSection>
+          <ScrollRevealSection as="article">
+            <span className="home-context-icon"><FiSearch aria-hidden="true" /></span>
+            <h3>Easy to Find and Use</h3>
+            <p>Search the library, view a video, preview a document, or download a PDF when needed.</p>
+          </ScrollRevealSection>
+          <ScrollRevealSection as="article">
+            <span className="home-context-icon"><FiFileText aria-hidden="true" /></span>
+            <h3>Shared with the Right People</h3>
+            <p>Make selected folders available to physician partners while keeping other internal resources private.</p>
+          </ScrollRevealSection>
+        </div>
+      </ScrollRevealSection>
+
       <div className="home-profile-panel" aria-labelledby="profiles-title">
         <ScrollRevealSection as="div" className="home-profile-intro">
           <h2 id="profiles-title">Staff and Partners Behind the Care.</h2>
@@ -87,40 +121,6 @@ export default async function Home() {
           </ScrollRevealSection>
         </div>
       </div>
-
-      <ScrollRevealSection className="home-context" aria-labelledby="context-title">
-        <ScrollRevealSection as="div" className="home-context-intro">
-          <h2 id="context-title">The Right Guidance, Simplified.</h2>
-          <ScrollRevealSection as="p">
-            Keep essential care documents together in a clear, easily searchable library, so your team can spend less time looking for information and more time moving care forward.
-          </ScrollRevealSection>
-          {canViewGuides && (
-            <ScrollRevealSection as="div" className="home-context-action">
-              <Link href="/medicuro-resources" className="home-context-link">
-                Explore the resource library <FiArrowUpRight aria-hidden="true" />
-              </Link>
-            </ScrollRevealSection>
-          )}
-        </ScrollRevealSection>
-
-        <div className="home-context-notes">
-          <ScrollRevealSection as="article">
-            <span className="home-context-icon"><FiFolder aria-hidden="true" /></span>
-            <h3>Folders that Make Sense</h3>
-            <p>Group items by topic or workflow, keeping related resources together and easier to navigate.</p>
-          </ScrollRevealSection>
-          <ScrollRevealSection as="article">
-            <span className="home-context-icon"><FiSearch aria-hidden="true" /></span>
-            <h3>Easy to Find and Use</h3>
-            <p>Search the library, view a video, preview a document, or download a PDF when needed.</p>
-          </ScrollRevealSection>
-          <ScrollRevealSection as="article">
-            <span className="home-context-icon"><FiFileText aria-hidden="true" /></span>
-            <h3>Shared with the Right People</h3>
-            <p>Make selected folders available to physician partners while keeping other internal resources private.</p>
-          </ScrollRevealSection>
-        </div>
-      </ScrollRevealSection>
     </div>
   );
 }
