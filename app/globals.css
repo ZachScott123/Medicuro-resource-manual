@@ -2981,11 +2981,7 @@ body:has(.admin-notes) {
 }
 
 .admin-access {
-	background: #ffffffdb;
-	border: 1px solid #1232431a;
 	border-radius: 1rem;
-	box-shadow: 0 12px 32px #12324314;
-	margin-top: 2rem;
 	padding: clamp(1.25rem, 3vw, 2rem);
 }
 
@@ -3444,6 +3440,7 @@ body:has(.admin-notes) {
 	padding: clamp(1.25rem, 4vw, 2rem);
 	position: relative;
 	width: 100%;
+	min-height: 50rem;
 }
 
 .admin-administrators-panel {
