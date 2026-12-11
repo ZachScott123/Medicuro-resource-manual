@@ -20,7 +20,7 @@ export default async function Home() {
           {canViewGuides && (
           <div className="home-hero-actions">
             <ScrollRevealSection as="div" className="home-hero-action">
-              <Link href="/physician-partners" className="btn-accent">
+              <Link href="/physician-partners" className="home-text-link">
                 View physicians <FiArrowUpRight aria-hidden="true" />
               </Link>
             </ScrollRevealSection>
@@ -38,7 +38,7 @@ export default async function Home() {
         <ScrollRevealSection className="privacy-icon"><FiLock aria-hidden="true" /></ScrollRevealSection>
         <ScrollRevealSection className="privacy-panel-content">
           <div>
-            <h2 id="privacy-title">Keeping Information Private.</h2>
+            <h2 id="privacy-title">Keeping Information Private</h2>
             <ScrollRevealSection as="p">
               <b>Any information put in the Internal Resource Manual</b> is to remain private and is for clinic use only. Please treat existing records and anything added in the future as confidential.
             </ScrollRevealSection>
@@ -48,7 +48,7 @@ export default async function Home() {
 
       <ScrollRevealSection className="home-context" aria-labelledby="context-title">
         <ScrollRevealSection as="div" className="home-context-intro">
-          <h2 id="context-title">The Right Guidance, Simplified.</h2>
+          <h2 id="context-title">The Right Guidance, Simplified</h2>
           <ScrollRevealSection as="p">
             Keep essential care documents together in a clear, easily searchable library, so your team can spend less time looking for information and more time moving care forward.
           </ScrollRevealSection>
@@ -82,7 +82,7 @@ export default async function Home() {
 
       <div className="home-profile-panel" aria-labelledby="profiles-title">
         <ScrollRevealSection as="div" className="home-profile-intro">
-          <h2 id="profiles-title">Staff and Partners Behind the Care.</h2>
+          <h2 id="profiles-title">Staff and Partners Behind the Care</h2>
           <ScrollRevealSection as="p">
             Find the staff and care partners who support your patients, with the roles and clinical focus that help your team connect with the right person quickly.
           </ScrollRevealSection>

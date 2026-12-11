@@ -86,10 +86,14 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(allCategories);
   const [isCategoryFormOpen, setIsCategoryFormOpen] = useState(false);
+  const [isCategoryEditOpen, setIsCategoryEditOpen] = useState(false);
+  const [categoryEditId, setCategoryEditId] = useState("");
   const [categoryName, setCategoryName] = useState("");
   const [categoryFolderSelection, setCategoryFolderSelection] = useState([]);
   const [categoryError, setCategoryError] = useState("");
   const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [isConfirmingCategoryDelete, setIsConfirmingCategoryDelete] = useState(false);
+  const [isDeletingCategory, setIsDeletingCategory] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFolder, setSelectedFolder] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -295,6 +299,36 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
     setIsCategoryFormOpen(false);
   }
 
+  function openCategoryEdit() {
+    const category = categories.find((item) => item.id === selectedCategory) || categories[0];
+    if (!category) return;
+    setCategoryEditId(category.id);
+    setCategoryName(category.name);
+    setCategoryFolderSelection(category.folders);
+    setCategoryError("");
+    setIsConfirmingCategoryDelete(false);
+    setIsCategoryEditOpen(true);
+  }
+
+  function closeCategoryEdit() {
+    setIsCategoryEditOpen(false);
+    setCategoryEditId("");
+    setCategoryName("");
+    setCategoryFolderSelection([]);
+    setCategoryError("");
+    setIsConfirmingCategoryDelete(false);
+  }
+
+  function selectCategoryToEdit(id) {
+    const category = categories.find((item) => item.id === id);
+    if (!category) return;
+    setCategoryEditId(category.id);
+    setCategoryName(category.name);
+    setCategoryFolderSelection(category.folders);
+    setCategoryError("");
+    setIsConfirmingCategoryDelete(false);
+  }
+
   function toggleCategoryFolder(folder) {
     setCategoryFolderSelection((current) => current.includes(folder)
       ? current.filter((item) => item !== folder)
@@ -329,6 +363,66 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
       setCategoryError("Unable to create category. Check your connection and try again.");
     } finally {
       setIsSavingCategory(false);
+    }
+  }
+
+  async function saveCategoryEdit(event) {
+    event.preventDefault();
+    const name = categoryName.trim();
+    if (!categoryEditId || !name || categoryFolderSelection.length === 0) return;
+
+    setIsSavingCategory(true);
+    setCategoryError("");
+    try {
+      const response = await fetch("/api/guide-categories", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: categoryEditId, name, folders: categoryFolderSelection })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setCategoryError(result.error || "Unable to update category. Please try again.");
+        return;
+      }
+
+      setCategories((current) => current
+        .map((category) => category.id === result.id ? result : category)
+        .sort((first, second) => first.name.localeCompare(second.name)));
+      setSelectedCategory(result.id);
+      closeCategoryEdit();
+    } catch {
+      setCategoryError("Unable to update category. Check your connection and try again.");
+    } finally {
+      setIsSavingCategory(false);
+    }
+  }
+
+  async function deleteCategory() {
+    if (!categoryEditId) return;
+
+    setIsDeletingCategory(true);
+    setCategoryError("");
+    try {
+      const response = await fetch("/api/guide-categories", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: categoryEditId })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setCategoryError(result.error || "Unable to delete category. Please try again.");
+        return;
+      }
+
+      setCategories((current) => current.filter((category) => category.id !== result.id));
+      setSelectedCategory(allCategories);
+      setSelectedFolder(null);
+      setSearchQuery("");
+      closeCategoryEdit();
+    } catch {
+      setCategoryError("Unable to delete category. Check your connection and try again.");
+    } finally {
+      setIsDeletingCategory(false);
     }
   }
 
@@ -741,9 +835,21 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                     {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                   </select>
                   {canManage && (
-                    <button type="button" className="guide-category-add" onClick={openCategoryForm} aria-label="Add category" title="Add category">
-                      <FiPlus aria-hidden="true" />
-                    </button>
+                    <>
+                      <button type="button" className="guide-category-add" onClick={openCategoryForm} aria-label="Add category" title="Add category">
+                        <FiPlus aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="guide-category-add guide-category-edit"
+                        onClick={openCategoryEdit}
+                        aria-label="Edit categories"
+                        title="Edit categories"
+                        disabled={categories.length === 0}
+                      >
+                        <FiEdit aria-hidden="true" />
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -1438,6 +1544,97 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                   {isSavingCategory ? "Adding..." : "Add Category"}
                 </button>
               </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {canManage && isCategoryEditOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="category-edit-title">
+          <div className="guide-upload-dialog w-full max-w-xl rounded-xl bg-white p-6 text-[#123243] shadow-2xl">
+            <div className="mb-6 flex items-center justify-between gap-4">
+              <h2 id="category-edit-title" className="text-2xl font-bold">Edit Category</h2>
+              <button type="button" onClick={closeCategoryEdit} className="admin-menu-close" aria-label="Close form">
+                <FiX size={22} aria-hidden="true" />
+              </button>
+            </div>
+            <form onSubmit={saveCategoryEdit} className="guide-upload-form grid gap-4">
+              <label className="flex flex-col gap-1">
+                <span>Select category</span>
+                <select
+                  value={categoryEditId}
+                  onChange={(event) => selectCategoryToEdit(event.target.value)}
+                  disabled={isSavingCategory || isDeletingCategory}
+                  className="rounded-md border-[1.5px] border-teal-400 p-2 text-neutral-900"
+                >
+                  {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span>Category name</span>
+                <input
+                  type="text"
+                  value={categoryName}
+                  onChange={(event) => setCategoryName(event.target.value)}
+                  maxLength={100}
+                  required
+                  autoFocus
+                  disabled={isSavingCategory || isDeletingCategory}
+                  placeholder="e.g. Clinic Operations"
+                  className="rounded-md border-[1.5px] border-teal-400 p-2 text-neutral-900"
+                />
+              </label>
+              <fieldset className="guide-category-folder-fieldset">
+                <legend>Folders in this category</legend>
+                {allPopulatedFolders.length > 0 ? (
+                  <div className="guide-category-folder-list">
+                    {allPopulatedFolders.map((folder) => (
+                      <label key={folder} className="guide-category-folder-option">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-teal-700"
+                          checked={categoryFolderSelection.includes(folder)}
+                          onChange={() => toggleCategoryFolder(folder)}
+                          disabled={isSavingCategory || isDeletingCategory}
+                        />
+                        <span>{folder}</span>
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="guide-category-empty-folders">There are no folders available to add to this category.</p>
+                )}
+              </fieldset>
+              {categoryError && <p className="text-sm text-red-600" role="alert">{categoryError}</p>}
+              {isConfirmingCategoryDelete ? (
+                <div className="guide-category-delete-confirm" role="group" aria-label="Confirm category deletion">
+                  <p>Delete this category? The folders and their items will not be deleted.</p>
+                  <div className="guide-upload-actions flex justify-end gap-3">
+                    <button type="button" onClick={() => setIsConfirmingCategoryDelete(false)} disabled={isDeletingCategory} className="rounded-md border border-[#d8e8e8] px-4 py-2 disabled:opacity-50">
+                      Cancel
+                    </button>
+                    <button type="button" onClick={deleteCategory} disabled={isDeletingCategory} className="rounded-md bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700 disabled:opacity-50">
+                      {isDeletingCategory ? "Deleting..." : "Delete Category"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="guide-upload-actions flex justify-between gap-3">
+                  <button type="button" onClick={() => setIsConfirmingCategoryDelete(true)} disabled={isSavingCategory || isDeletingCategory} className="rounded-md bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700 disabled:opacity-50">
+                    <FiTrash2 className="mr-2 inline" aria-hidden="true" />
+                    Delete Category
+                  </button>
+                  <div className="flex justify-end gap-3">
+                    <button type="button" onClick={closeCategoryEdit} disabled={isSavingCategory} className="rounded-md border border-[#d8e8e8] px-4 py-2 disabled:opacity-50">
+                      Cancel
+                    </button>
+                    <button type="submit" disabled={isSavingCategory || !categoryName.trim() || categoryFolderSelection.length === 0} className="btn-accent inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
+                      <FiSave aria-hidden="true" />
+                      {isSavingCategory ? "Saving..." : "Save Changes"}
+                    </button>
+                  </div>
+                </div>
+              )}
             </form>
           </div>
         </div>
