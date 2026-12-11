@@ -816,6 +816,7 @@ h3 {
 	align-items: center;
 	flex-direction: row;
 	min-height: 6rem;
+	max-height: 6rem;
 }
 
 .guide-link-card .guide-card-copy {

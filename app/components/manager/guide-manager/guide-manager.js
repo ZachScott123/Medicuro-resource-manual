@@ -784,19 +784,19 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
               <nav className="guide-folder-navigation" aria-label="Browse links">
                 <div className="guide-folder-navigation-heading">
                   <span className="guide-folder-navigation-label">Browse links</span>
-                  <div className="guide-folder-menu">
-                    <button
-                      type="button"
-                      className="guide-folder-card guide-view-all-card"
-                      onClick={() => setSelectedFolder(linksFolder)}
-                    >
-                      <span className="guide-folder-card-icon"><FiLink aria-hidden="true" /></span>
-                      <span className="guide-folder-card-copy">
-                        <strong>View Links</strong>
-                        <small><b>{linkItems.length}</b> {linkItems.length === 1 ? "link" : "links"}</small>
-                      </span>
-                    </button>
-                  </div>
+                </div>
+                <div className="guide-folder-menu">
+                  <button
+                    type="button"
+                    className="guide-folder-card guide-view-all-card"
+                    onClick={() => setSelectedFolder(linksFolder)}
+                  >
+                    <span className="guide-folder-card-icon"><FiLink aria-hidden="true" /></span>
+                    <span className="guide-folder-card-copy">
+                      <strong>View Links</strong>
+                      <small><b>{linkItems.length}</b> {linkItems.length === 1 ? "link" : "links"}</small>
+                    </span>
+                  </button>
                 </div>
               </nav>
             )}
@@ -1294,7 +1294,7 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                   </label>
                   {formData.partnerViewable && (
                     <div className="guide-checklist-editor-content">
-                      <p style="margin-bottom: 0;">This folder is viewable by partners.</p>
+                      <p style={{ marginBottom: 0 }}>This folder is viewable by partners.</p>
                     </div>
                   )}
                 </section>
