@@ -1606,36 +1606,48 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                 )}
               </fieldset>
               {categoryError && <p className="text-sm text-red-600" role="alert">{categoryError}</p>}
-              {isConfirmingCategoryDelete ? (
-                <div className="guide-category-delete-confirm" role="group" aria-label="Confirm category deletion">
-                  <p>Delete this category? The folders and their items will not be deleted.</p>
-                  <div className="guide-upload-actions flex justify-end gap-3">
-                    <button type="button" onClick={() => setIsConfirmingCategoryDelete(false)} disabled={isDeletingCategory} className="rounded-md border border-[#d8e8e8] px-4 py-2 disabled:opacity-50">
-                      Cancel
-                    </button>
-                    <button type="button" onClick={deleteCategory} disabled={isDeletingCategory} className="rounded-md bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700 disabled:opacity-50">
-                      {isDeletingCategory ? "Deleting..." : "Delete Category"}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="guide-upload-actions flex justify-between gap-3">
-                  <button type="button" onClick={() => setIsConfirmingCategoryDelete(true)} disabled={isSavingCategory || isDeletingCategory} className="rounded-md bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700 disabled:opacity-50">
-                    <FiTrash2 className="mr-2 inline" aria-hidden="true" />
-                    Delete Category
+              <div className="guide-upload-actions flex justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategoryError("");
+                    setIsConfirmingCategoryDelete(true);
+                  }}
+                  className="guide-management-button guide-management-delete"
+                  aria-label={`Delete ${categoryName}`}
+                  title={`Delete ${categoryName}`}
+                >
+                  <FiTrash2 aria-hidden="true" />
+                </button>
+                <div className="flex justify-end gap-3">
+                  <button type="button" onClick={closeCategoryEdit} disabled={isSavingCategory} className="rounded-md border border-[#d8e8e8] px-4 py-2 disabled:opacity-50">
+                    Cancel
                   </button>
-                  <div className="flex justify-end gap-3">
-                    <button type="button" onClick={closeCategoryEdit} disabled={isSavingCategory} className="rounded-md border border-[#d8e8e8] px-4 py-2 disabled:opacity-50">
-                      Cancel
-                    </button>
-                    <button type="submit" disabled={isSavingCategory || !categoryName.trim() || categoryFolderSelection.length === 0} className="btn-accent inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
-                      <FiSave aria-hidden="true" />
-                      {isSavingCategory ? "Saving..." : "Save Changes"}
-                    </button>
-                  </div>
+                  <button type="submit" disabled={isSavingCategory || !categoryName.trim() || categoryFolderSelection.length === 0} className="btn-accent inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
+                    <FiSave aria-hidden="true" />
+                    {isSavingCategory ? "Saving..." : "Save Changes"}
+                  </button>
                 </div>
-              )}
+              </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {canManage && isCategoryEditOpen && isConfirmingCategoryDelete && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-category-title">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 text-[#123243] shadow-2xl">
+            <h2 id="delete-category-title" className="text-xl font-bold">Delete {categoryName}?</h2>
+            <p className="mt-2 text-sm text-[#607984]">This will remove the category, but its folders and items will not be deleted.</p>
+            {categoryError && <p className="mt-2 text-sm text-red-600" role="alert">{categoryError}</p>}
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" onClick={() => setIsConfirmingCategoryDelete(false)} disabled={isDeletingCategory} className="rounded-md border border-[#d8e8e8] px-4 py-2 text-sm text-[#176183] disabled:opacity-50">
+                Cancel
+              </button>
+              <button type="button" onClick={deleteCategory} disabled={isDeletingCategory} className="rounded-md bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700 disabled:opacity-50">
+                {isDeletingCategory ? "Deleting..." : "Delete"}
+              </button>
+            </div>
           </div>
         </div>
       )}
