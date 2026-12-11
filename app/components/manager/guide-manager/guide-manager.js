@@ -21,6 +21,7 @@ const emptyGuide = {
 };
 
 const allFolders = "all";
+const allCategories = "all";
 const linksFolder = "__links__";
 const newFolderOption = "__new_folder__";
 const ITEMS_PER_PAGE = 20;
@@ -82,6 +83,13 @@ function getYouTubeVideoId(value) {
 
 export default function GuideManager({ initialGuides = [], canManage = true, canUpload = canManage }) {
   const [guides, setGuides] = useState(initialGuides);
+  const [categories, setCategories] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState(allCategories);
+  const [isCategoryFormOpen, setIsCategoryFormOpen] = useState(false);
+  const [categoryName, setCategoryName] = useState("");
+  const [categoryFolderSelection, setCategoryFolderSelection] = useState([]);
+  const [categoryError, setCategoryError] = useState("");
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFolder, setSelectedFolder] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -117,19 +125,22 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
     setIsLoading(true);
     setLoadError("");
 
-    fetch("/api/guides")
-      .then((response) => {
-        if (!response.ok) throw new Error("Unable to load guides.");
-        return response.json();
+    Promise.all([fetch("/api/guides"), fetch("/api/guide-categories")])
+      .then(async ([guidesResponse, categoriesResponse]) => {
+        if (!guidesResponse.ok || !categoriesResponse.ok) {
+          throw new Error("Unable to load resources and categories.");
+        }
+        return Promise.all([guidesResponse.json(), categoriesResponse.json()]);
       })
-      .then((records) => {
+      .then(([records, categoryRecords]) => {
         if (!isActive) return;
         setGuides(records);
+        setCategories(categoryRecords);
         setIsLoading(false);
       })
       .catch(() => {
         if (!isActive) return;
-        setLoadError("We couldn’t load guides right now. Check your connection and try again.");
+        setLoadError("We couldn’t load resources and categories right now. Check your connection and try again.");
         setIsLoading(false);
       });
 
@@ -154,11 +165,19 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
   const folders = [...new Set(guides.map((guide) => guide.folder || "Uncategorized"))]
     .sort((first, second) => first.localeCompare(second));
   if (folders.length === 0) folders.push("Uncategorized");
-  const populatedFolders = folders.filter((folder) =>
+  const selectedCategoryRecord = categories.find((category) => category.id === selectedCategory);
+  const categoryFolderNames = selectedCategoryRecord ? new Set(selectedCategoryRecord.folders) : null;
+  const categoryGuides = categoryFolderNames
+    ? libraryGuides.filter((guide) => categoryFolderNames.has(guide.folder || "Uncategorized"))
+    : libraryGuides;
+  const allPopulatedFolders = folders.filter((folder) =>
     libraryGuides.some((guide) => (guide.folder || "Uncategorized") === folder)
   );
+  const populatedFolders = categoryFolderNames
+    ? allPopulatedFolders.filter((folder) => categoryFolderNames.has(folder))
+    : allPopulatedFolders;
   const query = searchQuery.trim().toLowerCase();
-  const visibleResources = selectedFolder === linksFolder ? linkItems : libraryGuides;
+  const visibleResources = selectedFolder === linksFolder ? linkItems : categoryGuides;
   const filteredGuides = visibleResources.filter((guide) => {
     const matchesFolder = selectedFolder === null || selectedFolder === allFolders || selectedFolder === linksFolder || (guide.folder || "Uncategorized") === selectedFolder;
     const matchesQuery = !query || [guide.title, guide.description, guide.fileName, guide.folder, guide.url]
@@ -240,6 +259,57 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
     setLinkDescription("");
     setLinkError("");
     setIsLinkFormOpen(true);
+  }
+
+  function openCategoryForm() {
+    setCategoryName("");
+    setCategoryFolderSelection([]);
+    setCategoryError("");
+    setIsCategoryFormOpen(true);
+  }
+
+  function closeCategoryForm() {
+    setCategoryName("");
+    setCategoryFolderSelection([]);
+    setCategoryError("");
+    setIsCategoryFormOpen(false);
+  }
+
+  function toggleCategoryFolder(folder) {
+    setCategoryFolderSelection((current) => current.includes(folder)
+      ? current.filter((item) => item !== folder)
+      : [...current, folder]);
+  }
+
+  async function saveCategory(event) {
+    event.preventDefault();
+    const name = categoryName.trim();
+    if (!name || categoryFolderSelection.length === 0) return;
+
+    setIsSavingCategory(true);
+    setCategoryError("");
+    try {
+      const response = await fetch("/api/guide-categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, folders: categoryFolderSelection })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setCategoryError(result.error || "Unable to create category. Please try again.");
+        return;
+      }
+
+      setCategories((current) => [...current, result].sort((first, second) => first.name.localeCompare(second.name)));
+      setSelectedCategory(result.id);
+      setSelectedFolder(null);
+      setSearchQuery("");
+      closeCategoryForm();
+    } catch {
+      setCategoryError("Unable to create category. Check your connection and try again.");
+    } finally {
+      setIsSavingCategory(false);
+    }
   }
 
   function closeLinkForm() {
@@ -384,6 +454,10 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
           ? { ...guide, folder: newFolder }
           : guide
       ));
+      setCategories((current) => current.map((category) => ({
+        ...category,
+        folders: [...new Set(category.folders.map((folder) => folder === selectedFolder ? newFolder : folder))]
+      })));
       setSelectedFolder(newFolder);
       setIsRenameFolderOpen(false);
 
@@ -624,7 +698,26 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
             <>
             {libraryGuides.length > 0 && (
             <nav className="guide-folder-navigation" aria-label="Browse guide folders">
-              <span className="guide-folder-navigation-label">Browse folders</span>
+              <div className="guide-folder-navigation-heading">
+                <span className="guide-folder-navigation-label">Browse folders</span>
+                <div className="guide-category-controls">
+                  <label className="sr-only" htmlFor="guide-category-filter">Filter folders by category</label>
+                  <select
+                    id="guide-category-filter"
+                    className="guide-category-select"
+                    value={selectedCategory}
+                    onChange={(event) => setSelectedCategory(event.target.value)}
+                  >
+                    <option value={allCategories}>All Categories</option>
+                    {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                  </select>
+                  {canManage && (
+                    <button type="button" className="guide-category-add" onClick={openCategoryForm} aria-label="Add category" title="Add category">
+                      <FiPlus aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="guide-folder-menu">
                 <button
                   type="button"
@@ -634,11 +727,11 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                   <span className="guide-folder-card-icon"><FiGrid aria-hidden="true" /></span>
                   <span className="guide-folder-card-copy">
                     <strong>View All Items</strong>
-                    <small><b>{libraryGuides.length}</b> {libraryGuides.length === 1 ? "item" : "items"}</small>
+                    <small><b>{categoryGuides.length}</b> {categoryGuides.length === 1 ? "item" : "items"}</small>
                   </span>
                 </button>
                 {populatedFolders.map((folder, index) => {
-                  const folderCount = libraryGuides.filter((guide) => (guide.folder || "Uncategorized") === folder).length;
+                  const folderCount = categoryGuides.filter((guide) => (guide.folder || "Uncategorized") === folder).length;
                   return (
                     <button
                       type="button"
@@ -1254,6 +1347,63 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                 <button type="submit" disabled={isSaving || (formData.type === "file" ? !formData.fileData && !(editingGuide?.type === "file" && formData.fileName) : formData.type === "video" ? !getYouTubeVideoId(formData.videoUrl) : !isValidHttpUrl(formData.url))} className="btn-accent inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
                   <FiSave aria-hidden="true" />
                   {isSaving ? "Saving..." : editingGuide ? "Save changes" : formData.type === "link" ? "Save link" : "Save guide"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {canManage && isCategoryFormOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="category-form-title">
+          <div className="guide-upload-dialog w-full max-w-xl rounded-xl bg-white p-6 text-[#123243] shadow-2xl">
+            <div className="mb-6 flex items-center justify-between gap-4">
+              <h2 id="category-form-title" className="text-2xl font-bold">Add Category</h2>
+              <button type="button" onClick={closeCategoryForm} className="admin-menu-close" aria-label="Close form">
+                <FiX size={22} aria-hidden="true" />
+              </button>
+            </div>
+            <form onSubmit={saveCategory} className="guide-upload-form grid gap-4">
+              <label className="flex flex-col gap-1">
+                <span>Category name</span>
+                <input
+                  type="text"
+                  value={categoryName}
+                  onChange={(event) => setCategoryName(event.target.value)}
+                  maxLength={100}
+                  required
+                  autoFocus
+                  placeholder="e.g. Clinic Operations"
+                  className="rounded-md border-[1.5px] border-teal-400 p-2 text-neutral-900"
+                />
+              </label>
+              <fieldset className="guide-category-folder-fieldset">
+                <legend>Folders in this category</legend>
+                {allPopulatedFolders.length > 0 ? (
+                  <div className="guide-category-folder-list">
+                    {allPopulatedFolders.map((folder) => (
+                      <label key={folder} className="guide-category-folder-option">
+                        <input
+                          type="checkbox"
+                          checked={categoryFolderSelection.includes(folder)}
+                          onChange={() => toggleCategoryFolder(folder)}
+                        />
+                        <span>{folder}</span>
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="guide-category-empty-folders">Add a folder with Upload Item before creating a category.</p>
+                )}
+              </fieldset>
+              {categoryError && <p className="text-sm text-red-600" role="alert">{categoryError}</p>}
+              <div className="guide-upload-actions flex justify-end gap-3">
+                <button type="button" onClick={closeCategoryForm} disabled={isSavingCategory} className="rounded-md border border-[#d8e8e8] px-4 py-2 disabled:opacity-50">
+                  Cancel
+                </button>
+                <button type="submit" disabled={isSavingCategory || !categoryName.trim() || categoryFolderSelection.length === 0} className="btn-accent inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
+                  <FiPlus aria-hidden="true" />
+                  {isSavingCategory ? "Adding..." : "Add Category"}
                 </button>
               </div>
             </form>

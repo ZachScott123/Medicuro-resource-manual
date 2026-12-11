@@ -141,6 +141,15 @@ export async function PATCH(request) {
       return Response.json({ e: "Folder not found." }, { status: 404 });
     }
 
+    if (isRename) {
+      const categories = db.collection("guide-categories");
+      const matchingCategories = await categories.find({ folders: folder }).toArray();
+      await Promise.all(matchingCategories.map((category) => categories.updateOne(
+        { _id: category._id },
+        { $set: { folders: [...new Set(category.folders.map((item) => item === folder ? parsed.data.newFolder : item))] } }
+      )));
+    }
+
     return Response.json(isRename
       ? { folder, newFolder: parsed.data.newFolder }
       : { folder, partnerViewable: parsed.data.partnerViewable });

@@ -432,8 +432,102 @@ h3 {
 	font-size: 0.78rem;
 	font-weight: 750;
 	letter-spacing: 0.06em;
-	margin-bottom: 0.65rem;
+	margin-bottom: 0;
 	text-transform: uppercase;
+}
+
+.guide-folder-navigation-heading {
+	align-items: center;
+	display: flex;
+	gap: 0.75rem;
+	margin-bottom: 0.65rem;
+}
+
+.guide-category-controls {
+	align-items: center;
+	display: flex;
+	gap: 0.45rem;
+	margin-left: auto;
+}
+
+.guide-category-select {
+	background: #ffffff;
+	border: 1px solid var(--line);
+	border-radius: 0.45rem;
+	color: var(--muted-ink);
+	font: inherit;
+	font-size: 0.78rem;
+	min-height: 2rem;
+	padding: 0.25rem 0.55rem;
+}
+
+.guide-category-select:focus-visible,
+.guide-category-add:focus-visible {
+	outline: 2px solid var(--teal);
+	outline-offset: 2px;
+}
+
+.guide-category-add {
+	align-items: center;
+	background: linear-gradient(120deg, #48cdc0, #0c6fd2b9);
+	border: 0;
+	border-radius: 0.45rem;
+	color: #ffffff;
+	cursor: pointer;
+	display: inline-flex;
+	height: 2rem;
+	justify-content: center;
+	width: 2rem;
+}
+
+.guide-category-add:hover {
+	filter: brightness(0.95);
+}
+
+.guide-category-folder-fieldset {
+	border: 1px solid var(--line);
+	border-radius: 0.65rem;
+	min-width: 0;
+	padding: 0.75rem;
+}
+
+.guide-category-folder-fieldset legend {
+	font-size: 0.9rem;
+	font-weight: 650;
+	padding-inline: 0.25rem;
+}
+
+.guide-category-folder-list {
+	display: grid;
+	gap: 0.4rem;
+	max-height: 14rem;
+	overflow-y: auto;
+}
+
+.guide-category-folder-option {
+	align-items: center;
+	border-radius: 0.4rem;
+	display: flex;
+	gap: 0.6rem;
+	padding: 0.45rem;
+}
+
+.guide-category-folder-option:hover {
+	background: #f5f9f9;
+}
+
+.guide-category-folder-option input {
+	accent-color: var(--teal);
+	flex: 0 0 auto;
+	height: 1rem;
+	width: 1rem;
+}
+
+.guide-category-folder-option span,
+.guide-category-empty-folders {
+	color: var(--muted-ink);
+	font-size: 0.9rem;
+	overflow-wrap: anywhere;
 }
 
 .guide-folder-actions {

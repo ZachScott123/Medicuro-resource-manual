@@ -119,6 +119,11 @@ export const guideFolderSchema = z.union([
   guideFolderRenameSchema
 ]);
 
+export const guideCategorySchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  folders: z.array(z.string().trim().min(1).max(100)).min(1).max(100)
+}).strict();
+
 export function parseBody(schema, payload) {
   const result = schema.safeParse(payload);
   if (!result.success) {
