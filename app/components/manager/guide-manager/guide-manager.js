@@ -115,6 +115,7 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
   const [isRenamingFolder, setIsRenamingFolder] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [categoryLoadError, setCategoryLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -124,24 +125,39 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
     let isActive = true;
     setIsLoading(true);
     setLoadError("");
+    setCategoryLoadError("");
 
-    Promise.all([fetch("/api/guides"), fetch("/api/guide-categories")])
-      .then(async ([guidesResponse, categoriesResponse]) => {
-        if (!guidesResponse.ok || !categoriesResponse.ok) {
-          throw new Error("Unable to load resources and categories.");
-        }
-        return Promise.all([guidesResponse.json(), categoriesResponse.json()]);
+    fetch("/api/guides")
+      .then((response) => {
+        if (!response.ok) throw new Error("Unable to load guides.");
+        return response.json();
       })
-      .then(([records, categoryRecords]) => {
+      .then((records) => {
         if (!isActive) return;
         setGuides(records);
-        setCategories(categoryRecords);
-        setIsLoading(false);
       })
       .catch(() => {
         if (!isActive) return;
-        setLoadError("We couldn’t load resources and categories right now. Check your connection and try again.");
-        setIsLoading(false);
+        setLoadError("We couldn’t load guides right now. Check your connection and try again.");
+      })
+      .finally(() => {
+        if (isActive) setIsLoading(false);
+      });
+
+    fetch("/api/guide-categories")
+      .then((response) => {
+        if (!response.ok) throw new Error("Unable to load guide categories.");
+        return response.json();
+      })
+      .then((records) => {
+        if (!isActive) return;
+        if (!Array.isArray(records)) throw new Error("Invalid guide categories response.");
+        setCategories(records);
+      })
+      .catch(() => {
+        if (!isActive) return;
+        setCategories([]);
+        setCategoryLoadError("Categories couldn’t be loaded. You can still browse and upload resources; try again to reload categories.");
       });
 
     return () => {
@@ -177,7 +193,11 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
     ? allPopulatedFolders.filter((folder) => categoryFolderNames.has(folder))
     : allPopulatedFolders;
   const query = searchQuery.trim().toLowerCase();
-  const visibleResources = selectedFolder === linksFolder ? linkItems : categoryGuides;
+  const visibleResources = selectedFolder === linksFolder
+    ? linkItems
+    : selectedFolder === null && query
+      ? [...categoryGuides, ...linkItems]
+      : categoryGuides;
   const filteredGuides = visibleResources.filter((guide) => {
     const matchesFolder = selectedFolder === null || selectedFolder === allFolders || selectedFolder === linksFolder || (guide.folder || "Uncategorized") === selectedFolder;
     const matchesQuery = !query || [guide.title, guide.description, guide.fileName, guide.folder, guide.url]
@@ -646,6 +666,15 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
     <section className="guide-library" aria-label="Care delivery resources">
 
       {error && <div className="guide-alert" role="alert"><FiAlertCircle aria-hidden="true" />{error}</div>}
+      {!isLoading && !loadError && categoryLoadError && (
+        <div className="guide-alert" role="alert">
+          <FiAlertCircle aria-hidden="true" />
+          <span>{categoryLoadError}</span>
+          <button type="button" className="btn-accent" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="guide-loading" role="status" aria-live="polite">
@@ -674,7 +703,7 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                 aria-label="Search resources by name, description, file, or URL"
               />
             </label>
-            {canUpload && selectedFolder !== linksFolder && (
+            {canUpload && selectedFolder !== null && selectedFolder !== linksFolder && (
               <button
                 type="button"
                 onClick={() => openForm()}
@@ -753,19 +782,21 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
             )}
             {canUpload && selectedFolder !== linksFolder && (
               <nav className="guide-folder-navigation" aria-label="Browse links">
-                <span className="guide-folder-navigation-label">Browse links</span>
-                <div className="guide-folder-menu">
-                  <button
-                    type="button"
-                    className="guide-folder-card guide-view-all-card"
-                    onClick={() => setSelectedFolder(linksFolder)}
-                  >
-                    <span className="guide-folder-card-icon"><FiLink aria-hidden="true" /></span>
-                    <span className="guide-folder-card-copy">
-                      <strong>View Links</strong>
-                      <small><b>{linkItems.length}</b> {linkItems.length === 1 ? "link" : "links"}</small>
-                    </span>
-                  </button>
+                <div className="guide-folder-navigation-heading">
+                  <span className="guide-folder-navigation-label">Browse links</span>
+                  <div className="guide-folder-menu">
+                    <button
+                      type="button"
+                      className="guide-folder-card guide-view-all-card"
+                      onClick={() => setSelectedFolder(linksFolder)}
+                    >
+                      <span className="guide-folder-card-icon"><FiLink aria-hidden="true" /></span>
+                      <span className="guide-folder-card-copy">
+                        <strong>View Links</strong>
+                        <small><b>{linkItems.length}</b> {linkItems.length === 1 ? "link" : "links"}</small>
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </nav>
             )}
@@ -830,8 +861,8 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
 
           {filteredGuides.length > 0 ? (
             <>
-              <div className={selectedFolder === linksFolder ? "link-grid" : "guide-grid"}>
-                {visibleGuides.map((guide, index) => selectedFolder === linksFolder ? (
+              <div className={selectedFolder === linksFolder || (selectedFolder === null && query) ? "link-grid" : "guide-grid"}>
+                {visibleGuides.map((guide, index) => guide.type === "link" ? (
                   <article className="guide-card guide-link-card" key={guide.id} style={{ animationDelay: `${index * 0.1}s` }}>
                     <WebsiteIcon url={guide.url} />
                     <div className="guide-card-copy">
@@ -1385,6 +1416,7 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                       <label key={folder} className="guide-category-folder-option">
                         <input
                           type="checkbox"
+                          class="h-4 w-4 accent-teal-700"
                           checked={categoryFolderSelection.includes(folder)}
                           onChange={() => toggleCategoryFolder(folder)}
                         />

@@ -420,6 +420,10 @@ h3 {
 	pointer-events: auto;
 }
 
+.guide-folder-navigation:nth-last-child(1) {
+	border-bottom: 0px;
+}
+
 .guide-folder-navigation {
 	border-bottom: 1px solid var(--line);
 	margin-bottom: 1.5rem;
@@ -448,6 +452,7 @@ h3 {
 	display: flex;
 	gap: 0.45rem;
 	margin-left: auto;
+	margin-bottom: 0.5rem;
 }
 
 .guide-category-select {
@@ -481,7 +486,7 @@ h3 {
 }
 
 .guide-category-add:hover {
-	filter: brightness(0.95);
+	background: linear-gradient(120deg, #0588c5, #15a2de);
 }
 
 .guide-category-folder-fieldset {
@@ -514,13 +519,6 @@ h3 {
 
 .guide-category-folder-option:hover {
 	background: #f5f9f9;
-}
-
-.guide-category-folder-option input {
-	accent-color: var(--teal);
-	flex: 0 0 auto;
-	height: 1rem;
-	width: 1rem;
 }
 
 .guide-category-folder-option span,
@@ -651,7 +649,7 @@ h3 {
 	display: inline-flex;
 	flex: 0 0 auto;
 	font: inherit;
-	font-size: 0.85rem;
+	font-size: 0.78rem;
 	font-weight: 650;
 	gap: 0.4rem;
 	padding: 0.55rem 0.7rem;
@@ -716,7 +714,7 @@ h3 {
 
 .guide-folder-permission {
 	color: var(--muted-ink);
-	font-size: 0.85rem;
+	font-size: 0.78rem;
 	padding: 0.55rem 0.7rem;
 	background: #ffffff;
 	border: 1px solid var(--line);
@@ -4286,18 +4284,23 @@ body:has(.admin-notes) {
 		margin-top: 2.6rem;
 	}
 
+	.guide-folder-navigation-label {
+		margin-top: 1rem;
+	}
+
+	.guide-category-controls {
+		margin-top: 1rem;
+		margin-bottom: 0.5rem;
+	}
+
 	.guide-back-button {
 		margin-bottom: 1.5rem;
 	}
 
-	.guide-folder-permission {
-		padding: none;
-		background: transparent;
-		border: 0px solid var(--line);
-	}
-
 	.guide-folder-actions {
 		margin-top: 1rem;
+		display: inline-flex;
+		gap: 1rem;
 	}
 
 	.guide-toolbar {
