@@ -2030,7 +2030,7 @@ export default function EmailBuilder() {
       const emailHtml = sanitizeForExport(rawHtml);
       const emailDocument = new DOMParser().parseFromString(emailHtml, "text/html");
       const plainText = emailDocument.body.innerText || emailDocument.body.textContent || "";
-      if (navigator.clipboard.write && typeof ClipboardItem !== "undefined") {
+      if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
         await navigator.clipboard.write([
           new ClipboardItem({
             "text/html": new Blob([emailHtml], { type: "text/html" }),
@@ -2039,6 +2039,9 @@ export default function EmailBuilder() {
         ]);
         setMessage("Email preview copied to the clipboard.");
       } else {
+        if (!navigator.clipboard?.writeText) {
+          throw new Error("Clipboard access is unavailable in this browser.");
+        }
         await navigator.clipboard.writeText(plainText);
         setMessage("Email preview copied as plain text.");
       }
