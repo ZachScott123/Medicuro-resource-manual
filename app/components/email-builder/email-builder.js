@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EditorContent, Extension, Node, useEditor } from "@tiptap/react";
+import { EditorContent, Extension, Mark, Node, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import FontFamily from "@tiptap/extension-font-family";
@@ -14,11 +14,20 @@ import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
-import { TextSelection } from "@tiptap/pm/state";
+import { Plugin, TextSelection } from "@tiptap/pm/state";
 import { FiAlignCenter, FiAlignLeft, FiAlignRight, FiArrowLeft, FiArrowRight, FiArrowDown, FiArrowUp, FiBold, FiCheck, FiCode, FiCopy, FiDownload, FiFileText, FiItalic, FiLink, FiList, FiMail, FiMessageSquare, FiMoreHorizontal, FiPlus, FiRotateCcw, FiRotateCw, FiTrash2, FiUnderline, FiUpload, FiX } from "react-icons/fi";
 
 const emailMaximumSize = 2 * 1024 * 1024;
 const defaultEmailBackground = "#ffffff";
+const editorNodeIdAttribute = "data-email-builder-node-id";
+const visualBlockSelector = "p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, div[data-email-spacer], div[data-email-columns]";
+const sourceNodeTypes = [ "paragraph", "heading", "listItem", "blockquote", "horizontalRule", "image", "table", "tableRow", "tableCell", "tableHeader", "emailSpacer", "emailColumns", "emailColumn" ];
+let nextEditorNodeId = 0;
+
+function createEditorNodeId() {
+  nextEditorNodeId += 1;
+  return `email-node-${nextEditorNodeId}`;
+}
 
 const FontSize = Extension.create({
   name: "fontSize",
@@ -145,6 +154,72 @@ const EmailColumn = Node.create({
   }
 });
 
+const SourceElementId = Extension.create({
+  name: "sourceElementId",
+  addGlobalAttributes() {
+    return [{
+      types: sourceNodeTypes,
+      attributes: {
+        sourceId: {
+          default: null,
+          parseHTML: (element) => element.getAttribute(editorNodeIdAttribute),
+          renderHTML: (attributes) => attributes.sourceId
+            ? { [editorNodeIdAttribute]: attributes.sourceId }
+            : {}
+        }
+      }
+    }];
+  },
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction: (transactions, _oldState, newState) => {
+        if (!transactions.some((transaction) => transaction.docChanged)) return null;
+        const transaction = newState.tr;
+        newState.doc.descendants((node, position) => {
+          if (sourceNodeTypes.includes(node.type.name) && !node.attrs.sourceId) {
+            transaction.setNodeMarkup(position, undefined, {
+              ...node.attrs,
+              sourceId: createEditorNodeId()
+            });
+          }
+        });
+        return transaction.docChanged ? transaction : null;
+      }
+    })];
+  }
+});
+
+const SourceSpan = Mark.create({
+  name: "sourceSpan",
+  addAttributes() {
+    return {
+      sourceId: {
+        default: null,
+        parseHTML: (element) => element.getAttribute(editorNodeIdAttribute),
+        renderHTML: (attributes) => attributes.sourceId
+          ? { [editorNodeIdAttribute]: attributes.sourceId }
+          : {}
+      },
+      sourceClass: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("class"),
+        renderHTML: (attributes) => attributes.sourceClass ? { class: attributes.sourceClass } : {}
+      },
+      sourceStyle: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("style"),
+        renderHTML: (attributes) => attributes.sourceStyle ? { style: attributes.sourceStyle } : {}
+      }
+    };
+  },
+  parseHTML() {
+    return [{ tag: `span[${editorNodeIdAttribute}]` }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["span", HTMLAttributes, 0];
+  }
+});
+
 const editorExtensions = [
   StarterKit.configure({}),
   TextStyle,
@@ -164,7 +239,9 @@ const editorExtensions = [
   TableCell,
   EmailSpacer,
   EmailColumns,
-  EmailColumn
+  EmailColumn,
+  SourceElementId,
+  SourceSpan
 ];
 
 function isSafeColor(value) {
@@ -195,12 +272,6 @@ function removeUnsafeMarkup(documentNode) {
   return documentNode;
 }
 
-function getBodyHtml(value) {
-  const parsed = new DOMParser().parseFromString(value, "text/html");
-  removeUnsafeMarkup(parsed);
-  return parsed.body.innerHTML || "";
-}
-
 function getEmailStyles(value) {
   const parsed = new DOMParser().parseFromString(value, "text/html");
   removeUnsafeMarkup(parsed);
@@ -210,16 +281,282 @@ function getEmailStyles(value) {
     .join("\n");
 }
 
-function updateEmailBackgroundInHtml(value, color) {
-  const parsed = new DOMParser().parseFromString(value, "text/html");
-  parsed.body.style.backgroundColor = color;
+function getSourceElementMap(documentNode) {
+  return new Map(
+    [...documentNode.querySelectorAll(`[${editorNodeIdAttribute}]`)]
+      .map((element) => [element.getAttribute(editorNodeIdAttribute), element])
+  );
+}
 
-  const outerTable = parsed.body.querySelector("table[width='100%']");
+function getVisualBlockIds(value) {
+  const parsed = new DOMParser().parseFromString(value, "text/html");
+  return new Set(
+    [...parsed.body.querySelectorAll(visualBlockSelector)]
+      .map((element) => element.getAttribute(editorNodeIdAttribute))
+      .filter(Boolean)
+  );
+}
+
+function prepareVisualSource(value) {
+  const sourceDocument = new DOMParser().parseFromString(value, "text/html");
+  removeUnsafeMarkup(sourceDocument);
+
+  const plainTextDivs = [...sourceDocument.body.querySelectorAll("div")]
+    .filter((element) => (
+      !element.querySelector("p, h1, h2, h3, h4, h5, h6, blockquote, table, ul, ol, li, div") &&
+      element.textContent.trim()
+    ));
+
+  sourceDocument.body.querySelectorAll(
+    "p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, span, div[data-email-spacer], div[data-email-columns]"
+  ).forEach((element) => {
+    element.setAttribute(editorNodeIdAttribute, createEditorNodeId());
+  });
+  plainTextDivs.forEach((element) => {
+    element.setAttribute(editorNodeIdAttribute, createEditorNodeId());
+  });
+
+  const editorDocument = sourceDocument.cloneNode(true);
+  editorDocument.body.querySelectorAll(`div[${editorNodeIdAttribute}]`).forEach((element) => {
+    if (!plainTextDivs.some((sourceElement) => sourceElement.getAttribute(editorNodeIdAttribute) === element.getAttribute(editorNodeIdAttribute))) {
+      return;
+    }
+
+    const paragraph = editorDocument.createElement("p");
+    paragraph.setAttribute(editorNodeIdAttribute, element.getAttribute(editorNodeIdAttribute));
+    while (element.firstChild) paragraph.append(element.firstChild);
+    element.replaceWith(paragraph);
+  });
+
+  return {
+    sourceDocument,
+    editorContent: editorDocument.body.innerHTML,
+    sourceBlockIds: getVisualBlockIds(editorDocument.body.innerHTML)
+  };
+}
+
+function mergeEditorAttributes(sourceElement, editorElement) {
+  const hadIndent = sourceElement.hasAttribute("data-email-indent");
+  const hadBackground = sourceElement.hasAttribute("data-email-background");
+
+  for (const property of ["text-align", "margin-left", "background-color"]) {
+    const value = editorElement.style.getPropertyValue(property);
+    if (value) sourceElement.style.setProperty(property, value);
+    else if (property === "margin-left" && hadIndent) sourceElement.style.removeProperty(property);
+    else if (property === "background-color" && hadBackground) sourceElement.style.removeProperty(property);
+  }
+
+  for (const attribute of ["data-email-indent", "data-email-background", "align", "bgcolor"]) {
+    if (editorElement.hasAttribute(attribute)) {
+      sourceElement.setAttribute(attribute, editorElement.getAttribute(attribute));
+    } else if (
+      (attribute === "data-email-indent" && hadIndent) ||
+      (attribute === "data-email-background" && hadBackground)
+    ) {
+      sourceElement.removeAttribute(attribute);
+    }
+  }
+}
+
+function updateSourceBlock(sourceDocument, sourceElement, editorElement) {
+  if (editorElement.matches("img")) {
+    for (const attribute of ["src", "alt", "title", "width", "height"]) {
+      if (editorElement.hasAttribute(attribute)) {
+        sourceElement.setAttribute(attribute, editorElement.getAttribute(attribute));
+      }
+    }
+    return;
+  }
+
+  if (!editorElement.matches("hr")) {
+    if (
+      sourceElement.tagName !== "DIV" &&
+      sourceElement.tagName.toLowerCase() !== editorElement.tagName.toLowerCase() &&
+      /^(?:p|h[1-6])$/.test(sourceElement.tagName.toLowerCase())
+    ) {
+      const replacement = sourceDocument.createElement(editorElement.tagName.toLowerCase());
+      for (const attribute of [...sourceElement.attributes]) {
+        replacement.setAttribute(attribute.name, attribute.value);
+      }
+      sourceElement.replaceWith(replacement);
+      sourceElement = replacement;
+    }
+
+    sourceElement.innerHTML = editorElement.innerHTML;
+  }
+
+  mergeEditorAttributes(sourceElement, editorElement);
+}
+
+function insertNewSourceBlock(sourceDocument, sourceMap, visualBlocks, blockIndex, editorElement) {
+  const getMappedNeighbor = (elements) => elements
+    .map((element) => sourceMap.get(element.getAttribute(editorNodeIdAttribute)))
+    .find((element) => element?.parentNode);
+  const previous = getMappedNeighbor(visualBlocks.slice(0, blockIndex).reverse());
+  const next = getMappedNeighbor(visualBlocks.slice(blockIndex + 1));
+  const parent = previous?.parentNode || next?.parentNode || sourceDocument.body;
+  const imported = sourceDocument.importNode(editorElement, true);
+
+  if (next?.parentNode === parent) {
+    parent.insertBefore(imported, next);
+  } else if (previous?.parentNode === parent) {
+    parent.insertBefore(imported, previous.nextSibling);
+  } else {
+    parent.append(imported);
+  }
+
+  sourceMap.set(imported.getAttribute(editorNodeIdAttribute), imported);
+  imported.querySelectorAll(`[${editorNodeIdAttribute}]`).forEach((element) => {
+    sourceMap.set(element.getAttribute(editorNodeIdAttribute), element);
+  });
+  return imported;
+}
+
+function reorderSourceSiblings(sourceDocument, visualBlocks) {
+  const sourceMap = getSourceElementMap(sourceDocument);
+  const byParent = new Map();
+
+  visualBlocks.forEach((visualElement) => {
+    const id = visualElement.getAttribute(editorNodeIdAttribute);
+    const sourceElement = sourceMap.get(id);
+    if (!sourceElement?.parentElement) return;
+    const siblings = byParent.get(sourceElement.parentElement) || [];
+    siblings.push(sourceElement);
+    byParent.set(sourceElement.parentElement, siblings);
+  });
+
+  byParent.forEach((desiredOrder, parent) => {
+    const desiredSet = new Set(desiredOrder);
+    const currentOrder = [...parent.children].filter((element) => desiredSet.has(element));
+    if (currentOrder.length !== desiredOrder.length || currentOrder.length < 2) return;
+
+    const targetIndexes = currentOrder.map((element) => [...parent.children].indexOf(element));
+    if (targetIndexes.some((index, offset) => offset > 0 && index !== targetIndexes[offset - 1] + 1)) return;
+
+    const afterTargets = currentOrder[currentOrder.length - 1].nextSibling;
+    currentOrder.forEach((element) => element.remove());
+    desiredOrder.forEach((element) => parent.insertBefore(element, afterTargets));
+  });
+}
+
+function serializeVisualSource(sourceDocument) {
+  const outputDocument = sourceDocument.cloneNode(true);
+  outputDocument.querySelectorAll(`[${editorNodeIdAttribute}]`).forEach((element) => {
+    element.removeAttribute(editorNodeIdAttribute);
+  });
+
+  outputDocument.body.querySelectorAll("div[data-email-spacer]").forEach((spacer) => {
+    const height = Math.min(120, Math.max(8, Number(spacer.getAttribute("data-email-spacer")) || 24));
+    const table = outputDocument.createElement("table");
+    table.setAttribute("role", "presentation");
+    table.setAttribute("width", "100%");
+    table.setAttribute("cellpadding", "0");
+    table.setAttribute("cellspacing", "0");
+    table.setAttribute("border", "0");
+    table.innerHTML = `<tbody><tr><td height="${height}" style="height:${height}px;line-height:${height}px;font-size:1px">&nbsp;</td></tr></tbody>`;
+    spacer.replaceWith(table);
+  });
+
+  outputDocument.body.querySelectorAll("div[data-email-columns]").forEach((columns) => {
+    const sourceColumns = [...columns.querySelectorAll(":scope > div[data-email-column]")];
+    if (sourceColumns.length !== 2) return;
+    const table = outputDocument.createElement("table");
+    table.setAttribute("role", "presentation");
+    table.setAttribute("width", "100%");
+    table.setAttribute("cellpadding", "0");
+    table.setAttribute("cellspacing", "0");
+    table.setAttribute("border", "0");
+    table.style.width = "100%";
+    const row = outputDocument.createElement("tr");
+    sourceColumns.forEach((sourceColumn) => {
+      const cell = outputDocument.createElement("td");
+      cell.setAttribute("width", "50%");
+      cell.setAttribute("valign", "top");
+      cell.style.width = "50%";
+      cell.style.padding = "0 8px";
+      cell.innerHTML = sourceColumn.innerHTML;
+      row.append(cell);
+    });
+    const body = outputDocument.createElement("tbody");
+    body.append(row);
+    table.append(body);
+    columns.replaceWith(table);
+  });
+
+  outputDocument.body.querySelectorAll("a[data-email-button='true']").forEach((anchor) => {
+    anchor.style.cssText = [
+      anchor.style.cssText,
+      "display: inline-block",
+      "padding: 12px 20px",
+      "background-color: #087c83",
+      "border-radius: 6px",
+      "color: #ffffff",
+      "font-weight: 700",
+      "text-decoration: none"
+    ].filter(Boolean).join("; ");
+  });
+
+  return `<!doctype html>\n${outputDocument.documentElement.outerHTML}`;
+}
+
+function mergeVisualChanges(sourceDocument, editorHtml, sourceBlockIds, ignoredEditorIds) {
+  const editorDocument = new DOMParser().parseFromString(editorHtml, "text/html");
+  const visualBlocks = [...editorDocument.body.querySelectorAll(visualBlockSelector)];
+  const visualIds = new Set(
+    visualBlocks.map((element) => element.getAttribute(editorNodeIdAttribute)).filter(Boolean)
+  );
+  let sourceMap = getSourceElementMap(sourceDocument);
+
+  for (const id of sourceBlockIds) {
+    if (!visualIds.has(id)) {
+      sourceMap.get(id)?.remove();
+    }
+  }
+
+  visualBlocks.forEach((editorElement, index) => {
+    const id = editorElement.getAttribute(editorNodeIdAttribute);
+    if (!id) return;
+
+    const sourceElement = sourceMap.get(id);
+    if (sourceElement) {
+      updateSourceBlock(sourceDocument, sourceElement, editorElement);
+      sourceMap = getSourceElementMap(sourceDocument);
+      return;
+    }
+
+    if (ignoredEditorIds.has(id)) return;
+    insertNewSourceBlock(sourceDocument, sourceMap, visualBlocks, index, editorElement);
+    sourceMap = getSourceElementMap(sourceDocument);
+  });
+
+  reorderSourceSiblings(sourceDocument, visualBlocks.map((element) => {
+    const id = element.getAttribute(editorNodeIdAttribute);
+    return sourceMap.get(id) ? element : null;
+  }).filter(Boolean));
+
+  const nextSourceIds = new Set();
+  visualBlocks.forEach((element) => {
+    const id = element.getAttribute(editorNodeIdAttribute);
+    if (id && sourceMap.has(id)) nextSourceIds.add(id);
+  });
+  sourceBlockIds.clear();
+  nextSourceIds.forEach((id) => sourceBlockIds.add(id));
+
+  return serializeVisualSource(sourceDocument);
+}
+
+function applyEmailBackgroundToDocument(documentNode, color) {
+  documentNode.body.style.backgroundColor = color;
+  const outerTable = documentNode.body.querySelector("table[width='100%']");
   if (outerTable) {
     outerTable.setAttribute("bgcolor", color);
     outerTable.style.backgroundColor = color;
   }
+}
 
+function updateEmailBackgroundInHtml(value, color) {
+  const parsed = new DOMParser().parseFromString(value, "text/html");
+  applyEmailBackgroundToDocument(parsed, color);
   const doctype = parsed.doctype ? "<!doctype html>\n" : "";
   return `${doctype}${parsed.documentElement.outerHTML}`;
 }
@@ -414,6 +751,9 @@ export default function EmailBuilder() {
   const suppressVisualSyncRef = useRef(false);
   const backgroundRef = useRef(defaultEmailBackground);
   const stylesRef = useRef("");
+  const sourceDocumentRef = useRef(null);
+  const sourceBlockIdsRef = useRef(new Set());
+  const ignoredEditorIdsRef = useRef(new Set());
   const saveSequence = useRef(0);
 
   const editor = useEditor({
@@ -422,7 +762,15 @@ export default function EmailBuilder() {
     immediatelyRender: false,
     onUpdate: ({ editor: currentEditor }) => {
       if (htmlModeRef.current || suppressVisualSyncRef.current) return;
-      setRawHtml(buildEmailHtml(currentEditor.getHTML(), backgroundRef.current, stylesRef.current));
+      const sourceDocument = sourceDocumentRef.current;
+      setRawHtml(sourceDocument
+        ? mergeVisualChanges(
+          sourceDocument,
+          currentEditor.getHTML(),
+          sourceBlockIdsRef.current,
+          ignoredEditorIdsRef.current
+        )
+        : buildEmailHtml(currentEditor.getHTML(), backgroundRef.current, stylesRef.current));
     }
   });
 
@@ -489,12 +837,22 @@ export default function EmailBuilder() {
 
   const setVisualEditorContent = useCallback((html) => {
     if (!editor) return;
+    const preparedSource = prepareVisualSource(html);
+    sourceDocumentRef.current = preparedSource.sourceDocument;
+    sourceBlockIdsRef.current = preparedSource.sourceBlockIds;
     suppressVisualSyncRef.current = true;
     try {
-      editor.commands.setContent(getBodyHtml(html) || "<p></p>", { emitUpdate: false });
+      editor.commands.setContent(preparedSource.editorContent || "<p></p>", { emitUpdate: false });
     } finally {
       suppressVisualSyncRef.current = false;
     }
+    const parsedEditorIds = getVisualBlockIds(editor.getHTML());
+    sourceBlockIdsRef.current = new Set(
+      [...sourceBlockIdsRef.current].filter((id) => parsedEditorIds.has(id))
+    );
+    ignoredEditorIdsRef.current = new Set(
+      [...parsedEditorIds].filter((id) => !sourceBlockIdsRef.current.has(id))
+    );
   }, [editor]);
 
   const loadHtmlIntoEditor = useCallback((html, background = defaultEmailBackground) => {
@@ -660,7 +1018,12 @@ export default function EmailBuilder() {
     if (!isSafeColor(value)) return;
     backgroundRef.current = value;
     setEmailBackground(value);
-    setRawHtml(updateEmailBackgroundInHtml(rawHtml, value));
+    if (!isHtmlMode && sourceDocumentRef.current) {
+      applyEmailBackgroundToDocument(sourceDocumentRef.current, value);
+      setRawHtml(serializeVisualSource(sourceDocumentRef.current));
+    } else {
+      setRawHtml(updateEmailBackgroundInHtml(rawHtml, value));
+    }
   }
 
   function insertSection(type) {
