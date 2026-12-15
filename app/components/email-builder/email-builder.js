@@ -210,6 +210,20 @@ function getEmailStyles(value) {
     .join("\n");
 }
 
+function updateEmailBackgroundInHtml(value, color) {
+  const parsed = new DOMParser().parseFromString(value, "text/html");
+  parsed.body.style.backgroundColor = color;
+
+  const outerTable = parsed.body.querySelector("table[width='100%']");
+  if (outerTable) {
+    outerTable.setAttribute("bgcolor", color);
+    outerTable.style.backgroundColor = color;
+  }
+
+  const doctype = parsed.doctype ? "<!doctype html>\n" : "";
+  return `${doctype}${parsed.documentElement.outerHTML}`;
+}
+
 function sanitizeForExport(value) {
   const parsed = new DOMParser().parseFromString(value, "text/html");
   removeUnsafeMarkup(parsed);
@@ -397,6 +411,7 @@ export default function EmailBuilder() {
   const [isEditingExisting, setIsEditingExisting] = useState(false);
   const fileInputRef = useRef(null);
   const htmlModeRef = useRef(false);
+  const suppressVisualSyncRef = useRef(false);
   const backgroundRef = useRef(defaultEmailBackground);
   const stylesRef = useRef("");
   const saveSequence = useRef(0);
@@ -406,7 +421,7 @@ export default function EmailBuilder() {
     content: "",
     immediatelyRender: false,
     onUpdate: ({ editor: currentEditor }) => {
-      if (htmlModeRef.current) return;
+      if (htmlModeRef.current || suppressVisualSyncRef.current) return;
       setRawHtml(buildEmailHtml(currentEditor.getHTML(), backgroundRef.current, stylesRef.current));
     }
   });
@@ -472,6 +487,16 @@ export default function EmailBuilder() {
     return () => window.clearTimeout(timeout);
   }, [activeDraftId, activeTitle, rawHtml]);
 
+  const setVisualEditorContent = useCallback((html) => {
+    if (!editor) return;
+    suppressVisualSyncRef.current = true;
+    try {
+      editor.commands.setContent(getBodyHtml(html) || "<p></p>", { emitUpdate: false });
+    } finally {
+      suppressVisualSyncRef.current = false;
+    }
+  }, [editor]);
+
   const loadHtmlIntoEditor = useCallback((html, background = defaultEmailBackground) => {
     if (!editor) return;
     htmlModeRef.current = false;
@@ -479,10 +504,9 @@ export default function EmailBuilder() {
     backgroundRef.current = background;
     stylesRef.current = getEmailStyles(html);
     setEmailBackground(background);
-    const content = getBodyHtml(html);
-    editor.commands.setContent(content || "<p></p>", { emitUpdate: false });
-    setRawHtml(buildEmailHtml(editor.getHTML(), background, stylesRef.current));
-  }, [editor]);
+    setVisualEditorContent(html);
+    setRawHtml(html);
+  }, [editor, setVisualEditorContent]);
 
   async function loadTemplate(template) {
     if (template.fileType === "pdf") {
@@ -618,11 +642,9 @@ export default function EmailBuilder() {
     }
 
     try {
-      const body = getBodyHtml(rawHtml);
       htmlModeRef.current = false;
       stylesRef.current = getEmailStyles(rawHtml);
-      editor.commands.setContent(body || "<p></p>", { emitUpdate: false });
-      setRawHtml(buildEmailHtml(editor.getHTML(), emailBackground, stylesRef.current));
+      setVisualEditorContent(rawHtml);
       setIsHtmlMode(false);
     } catch {
       setErrorMessage("The HTML could not be read as visual content. Your source remains unchanged in HTML mode.");
@@ -638,21 +660,7 @@ export default function EmailBuilder() {
     if (!isSafeColor(value)) return;
     backgroundRef.current = value;
     setEmailBackground(value);
-    if (!isHtmlMode && editor) {
-      setRawHtml(buildEmailHtml(editor.getHTML(), value, stylesRef.current));
-    } else {
-      const parsed = new DOMParser().parseFromString(rawHtml, "text/html");
-      parsed.body.style.backgroundColor = value;
-      parsed.body.querySelectorAll("table[role='presentation']").forEach((table) => {
-        if (table.getAttribute("width") === "100%") {
-          table.setAttribute("bgcolor", value);
-          table.style.backgroundColor = value;
-          return;
-        }
-        table.setAttribute("bgcolor", "#ffffff");
-      });
-      setRawHtml(`<!doctype html>\n${parsed.documentElement.outerHTML}`);
-    }
+    setRawHtml(updateEmailBackgroundInHtml(rawHtml, value));
   }
 
   function insertSection(type) {
@@ -765,7 +773,6 @@ export default function EmailBuilder() {
     <div className="email-builder-page">
       <header className="email-builder-heading">
         <div>
-          <span className="email-builder-eyebrow">BROWSE TOOLS / EMAIL BUILDER</span>
           <h1>Email Builder</h1>
           <p>Start from a shared template, then make and save your own version.</p>
         </div>
@@ -777,14 +784,10 @@ export default function EmailBuilder() {
       <div className="email-builder-layout">
         <aside className="email-library" aria-label="Email templates and workspace">
           <div className="email-library-section">
-            <div className="email-library-heading">
-              <div>
-                <span className="email-builder-eyebrow">LIBRARY</span>
-                <h2>Templates</h2>
-              </div>
-              <span className="email-count">{templates.length}</span>
-            </div>
-            <label className={`email-upload-button${isUploading ? " is-disabled" : ""}`}>
+            <label
+              className={`email-upload-button${isUploading ? " is-disabled" : ""}`}
+              title="Supported formats: HTML, HTM, EML, TXT, or PDF reference · 2 MB editable / 8 MB PDF"
+            >
               <FiUpload aria-hidden="true" />
               <span>{isUploading ? "Uploading…" : "Upload template"}</span>
               <input
@@ -795,7 +798,15 @@ export default function EmailBuilder() {
                 onChange={uploadTemplate}
               />
             </label>
-            <p className="email-library-hint">HTML, HTM, EML, TXT, or PDF reference · 2 MB editable / 8 MB PDF</p>
+          </div>
+          
+          <div className="email-library-section email-workspace-section">
+            <div className="email-library-heading">
+              <div>
+                <h2>Templates</h2>
+              </div>
+              <span className="email-count">{templates.length}</span>
+            </div>
             {isLoading ? (
               <p className="email-library-empty">Loading templates…</p>
             ) : templates.length === 0 ? (
@@ -839,7 +850,6 @@ export default function EmailBuilder() {
           <div className="email-library-section email-workspace-section">
             <div className="email-library-heading">
               <div>
-                <span className="email-builder-eyebrow">YOUR COPIES</span>
                 <h2>Workspace</h2>
               </div>
               <span className="email-count">{drafts.length}</span>
@@ -889,7 +899,7 @@ export default function EmailBuilder() {
             <>
               <div className="email-workbench-header">
                 <div className="email-workbench-title">
-                  <span className="email-builder-eyebrow">{activeDraftId ? "WORKSPACE COPY" : "TEMPLATE PREVIEW"}</span>
+                  <span className="email-builder-eyebrow">{activeDraftId ? "WORKSPACE ITEM" : "TEMPLATE PREVIEW"}</span>
                   <input
                     className="email-title-input"
                     value={activeTitle}

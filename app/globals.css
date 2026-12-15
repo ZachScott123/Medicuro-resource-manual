@@ -4755,8 +4755,8 @@ body:has(.admin-notes) {
 }
 
 .email-library-item-icon.is-draft {
-	background: #f0f1fc;
-	color: #5b5fc7;
+	background: #e0f6ff;
+	color: #0081bd;
 }
 
 .email-library-item-copy {
@@ -4905,12 +4905,12 @@ body:has(.admin-notes) {
 }
 
 .email-primary-button {
-	background: #087c83;
+	background: #0c91d2;
 	color: #ffffff;
 }
 
 .email-primary-button:hover:not(:disabled) {
-	background: #06676e;
+	background: #0075af;
 	transform: translateY(-1px);
 }
 
@@ -5106,7 +5106,6 @@ body:has(.admin-notes) {
 	background: #f1f5f6;
 	display: grid;
 	gap: 0.8rem;
-	grid-template-columns: minmax(0, 1.15fr) minmax(16rem, 0.85fr);
 	min-height: 31rem;
 	padding: 0.85rem;
 }
@@ -5123,6 +5122,7 @@ body:has(.admin-notes) {
 .email-canvas-panel {
 	display: flex;
 	flex-direction: column;
+	max-height: 35rem;
 }
 
 .email-canvas-toolbar,
@@ -5301,7 +5301,7 @@ body:has(.admin-notes) {
 .email-preview-panel {
 	display: flex;
 	flex-direction: column;
-	min-height: 31rem;
+	min-height: 45rem;
 }
 
 .email-preview-heading > div {
