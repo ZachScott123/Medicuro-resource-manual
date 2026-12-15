@@ -2241,7 +2241,8 @@ export default function EmailBuilder() {
 
               {!activeDraftId && (
                 <div className="email-template-note">
-                  <FiAlertCircle aria-hidden="true" /> <b>This is a shared template!</b> Clone it to your workspace to make changes.
+                  <FiAlertCircle aria-hidden="true" />
+                  <span><b>This is a shared template!</b> Clone it to your workspace to make changes.</span>
                 </div>
               )}
 

@@ -5003,12 +5003,25 @@ body:has(.admin-notes) {
 }
 
 .email-template-note {
-	background: #e4e8ff;
+	background: linear-gradient(120deg, #e4e8ff, #f1f3ff);
 	border-bottom: 1px solid #e4eeee;
 	color: #4a3dff;
 	font-size: 0.77rem;
 	line-height: 1.45;
 	padding: 0.65rem 1.25rem;
+	display: flex;
+	align-items: flex-start;
+	flex-direction: row;
+	gap: 8px;
+}
+
+.email-template-note svg {
+	flex: 0 0 auto;
+	margin-top: 0.08rem;
+}
+
+.email-template-note span {
+	min-width: 0;
 }
 
 .email-editor-toolbar {
