@@ -54,6 +54,9 @@ function parseEmailDesign(element) {
     "data-email-design",
     "data-email-background",
     "data-email-background-gradient",
+    "data-email-border-color",
+    "data-email-border-width",
+    "data-email-border-radius",
     "data-email-height",
     "data-email-padding-top",
     "data-email-padding-right",
@@ -63,6 +66,8 @@ function parseEmailDesign(element) {
   const hasInlineDesign = [
     "background-color",
     "background-image",
+    "border",
+    "border-radius",
     "height",
     "min-height",
     "padding-top",
@@ -101,12 +106,25 @@ function parseEmailDesign(element) {
     element.getAttribute("data-email-background-gradient") ||
     element.style.backgroundImage;
   const backgroundGradient = isSafeGradient(gradientValue) ? gradientValue : null;
+  const borderColor = safeHexColor(
+    stored.borderColor ||
+    element.getAttribute("data-email-border-color") ||
+    element.style.borderColor
+  );
+  const borderWidth = safePixelValue(
+    stored.borderWidth ?? element.getAttribute("data-email-border-width") ?? element.style.borderWidth,
+    20
+  );
+  const borderRadius = safePixelValue(
+    stored.borderRadius ?? element.getAttribute("data-email-border-radius") ?? element.style.borderRadius,
+    100
+  );
   const heightMode = stored.heightMode === "fixed" ||
     element.getAttribute("data-email-height-mode") === "fixed"
     ? "fixed"
     : "min";
 
-  return { backgroundColor, backgroundGradient, height, heightMode, padding };
+  return { backgroundColor, backgroundGradient, borderColor, borderWidth, borderRadius, height, heightMode, padding };
 }
 
 function getSectionCellOriginalStyles(cell) {
@@ -158,6 +176,9 @@ function renderEmailDesign(design) {
   const safeDesign = {
     backgroundColor: safeHexColor(design?.backgroundColor),
     backgroundGradient: isSafeGradient(design?.backgroundGradient) ? design.backgroundGradient : null,
+    borderColor: safeHexColor(design?.borderColor),
+    borderWidth: safePixelValue(design?.borderWidth, 20),
+    borderRadius: safePixelValue(design?.borderRadius, 100),
     height: safePixelValue(design?.height),
     heightMode: design?.heightMode === "fixed" ? "fixed" : "min",
     padding: {}
@@ -170,6 +191,10 @@ function renderEmailDesign(design) {
   const style = [];
   if (safeDesign.backgroundColor) style.push(`background-color: ${safeDesign.backgroundColor}`);
   if (safeDesign.backgroundGradient) style.push(`background-image: ${safeDesign.backgroundGradient}`);
+  if (safeDesign.borderColor && safeDesign.borderWidth > 0) {
+    style.push(`border: ${safeDesign.borderWidth}px solid ${safeDesign.borderColor}`);
+  }
+  if (safeDesign.borderRadius !== null) style.push(`border-radius: ${safeDesign.borderRadius}px`);
   if (safeDesign.height !== null) {
     style.push(`${safeDesign.heightMode === "fixed" ? "height" : "min-height"}: ${safeDesign.height}px`);
   }
@@ -183,6 +208,9 @@ function renderEmailDesign(design) {
   };
   if (safeDesign.backgroundColor) attributes["data-email-background"] = safeDesign.backgroundColor;
   if (safeDesign.backgroundGradient) attributes["data-email-background-gradient"] = safeDesign.backgroundGradient;
+  if (safeDesign.borderColor) attributes["data-email-border-color"] = safeDesign.borderColor;
+  if (safeDesign.borderWidth !== null) attributes["data-email-border-width"] = String(safeDesign.borderWidth);
+  if (safeDesign.borderRadius !== null) attributes["data-email-border-radius"] = String(safeDesign.borderRadius);
   if (safeDesign.height !== null) {
     attributes["data-email-height"] = String(safeDesign.height);
     attributes["data-email-height-mode"] = safeDesign.heightMode;
@@ -614,6 +642,8 @@ function mergeEditorAttributes(sourceElement, editorElement) {
   const designProperties = [
     ["background-color", "data-email-background"],
     ["background-image", "data-email-background-gradient"],
+    ["border", "data-email-border-width"],
+    ["border-radius", "data-email-border-radius"],
     ["height", "data-email-height"],
     ["min-height", "data-email-height"],
     ["padding-top", "data-email-padding-top"],
@@ -642,6 +672,9 @@ function mergeEditorAttributes(sourceElement, editorElement) {
     "data-email-design",
     "data-email-background",
     "data-email-background-gradient",
+    "data-email-border-color",
+    "data-email-border-width",
+    "data-email-border-radius",
     "data-email-height",
     "data-email-height-mode",
     "data-email-padding-top",
@@ -661,7 +694,16 @@ function mergeEditorAttributes(sourceElement, editorElement) {
 }
 
 function syncSectionStylesToCells(sourceRow, previousDesign) {
-  const emptyDesign = { backgroundColor: null, backgroundGradient: null, height: null, heightMode: "min", padding: {} };
+  const emptyDesign = {
+    backgroundColor: null,
+    backgroundGradient: null,
+    borderColor: null,
+    borderWidth: null,
+    borderRadius: null,
+    height: null,
+    heightMode: "min",
+    padding: {}
+  };
   const nextDesign = parseEmailDesign(sourceRow) || emptyDesign;
   previousDesign = previousDesign || emptyDesign;
   const cells = sourceRow.querySelectorAll(":scope > td, :scope > th");
@@ -693,6 +735,23 @@ function syncSectionStylesToCells(sourceRow, previousDesign) {
       cell.style.backgroundImage === previousDesign.backgroundGradient
     ) {
       cell.style.removeProperty("background-image");
+    }
+
+    if (nextDesign.borderColor && nextDesign.borderWidth > 0) {
+      captureSectionCellStyle(cell, originalStyles, "border");
+      cell.style.setProperty("border", `${nextDesign.borderWidth}px solid ${nextDesign.borderColor}`);
+    } else if (
+      previousDesign.borderColor &&
+      previousDesign.borderWidth > 0
+    ) {
+      restoreSectionCellStyle(cell, originalStyles, "border");
+    }
+
+    if (nextDesign.borderRadius !== null) {
+      captureSectionCellStyle(cell, originalStyles, "border-radius");
+      cell.style.setProperty("border-radius", `${nextDesign.borderRadius}px`);
+    } else if (previousDesign.borderRadius !== null) {
+      restoreSectionCellStyle(cell, originalStyles, "border-radius");
     }
 
     if (nextDesign.height !== null) {
@@ -1180,6 +1239,9 @@ function getTargetDesign(target) {
     return {
       backgroundColor: target.attrs.emailButtonBackground || null,
       backgroundGradient: target.attrs.emailButtonGradient || null,
+      borderColor: null,
+      borderWidth: null,
+      borderRadius: null,
       height: null,
       heightMode: "min",
       padding: {}
@@ -1188,6 +1250,9 @@ function getTargetDesign(target) {
   return target?.attrs.emailDesign || {
     backgroundColor: null,
     backgroundGradient: null,
+    borderColor: null,
+    borderWidth: null,
+    borderRadius: null,
     height: null,
     heightMode: "min",
     padding: {}
@@ -1467,6 +1532,9 @@ export default function EmailBuilder() {
   const [saveMessage, setSaveMessage] = useState("");
   const [message, setMessage] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
+  const [templateTitle, setTemplateTitle] = useState("");
+  const [showSaveTemplateDialog, setShowSaveTemplateDialog] = useState(false);
   const [insertDialog, setInsertDialog] = useState(null);
   const [insertLabel, setInsertLabel] = useState("");
   const [insertUrl, setInsertUrl] = useState("");
@@ -1482,6 +1550,7 @@ export default function EmailBuilder() {
     stops: [{ color: "#12a899" }, { color: "#176183" }]
   });
   const fileInputRef = useRef(null);
+  const previewScrollTopRef = useRef(0);
   const newSectionTargetRef = useRef(false);
   const htmlModeRef = useRef(false);
   const suppressVisualSyncRef = useRef(false);
@@ -1642,6 +1711,7 @@ export default function EmailBuilder() {
 
   const loadHtmlIntoEditor = useCallback((html, background = defaultEmailBackground) => {
     if (!editor) return;
+    previewScrollTopRef.current = 0;
     htmlModeRef.current = false;
     setIsHtmlMode(false);
     backgroundRef.current = background;
@@ -1650,6 +1720,17 @@ export default function EmailBuilder() {
     setVisualEditorContent(html);
     setRawHtml(html);
   }, [editor, setVisualEditorContent]);
+
+  function handlePreviewFrameLoad(event) {
+    const frameWindow = event.currentTarget.contentWindow;
+    if (!frameWindow) return;
+    const restoreScroll = () => frameWindow.scrollTo(0, previewScrollTopRef.current);
+    frameWindow.addEventListener("scroll", () => {
+      previewScrollTopRef.current = frameWindow.scrollY;
+    }, { passive: true });
+    restoreScroll();
+    frameWindow.requestAnimationFrame(restoreScroll);
+  }
 
   async function loadTemplate(template) {
     if (template.fileType === "pdf") {
@@ -1717,6 +1798,35 @@ export default function EmailBuilder() {
       setErrorMessage(error.message || "Unable to upload this template.");
     } finally {
       setIsUploading(false);
+    }
+  }
+
+  async function saveAsTemplate(event) {
+    event.preventDefault();
+    const title = templateTitle.trim();
+    if (!title || !rawHtml.trim()) return;
+
+    setErrorMessage("");
+    setIsSavingTemplate(true);
+    try {
+      const fileName = `${title
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+        .replace(/\s+/g, "-")
+        .slice(0, 200) || "email-template"}.html`;
+      const body = new FormData();
+      body.append("file", new Blob([sanitizeForExport(rawHtml)], { type: "text/html" }), fileName);
+      body.append("title", title);
+      const template = await requestJson(await fetch("/api/email-builder/templates", {
+        method: "POST",
+        body
+      }));
+      setTemplates((current) => [template, ...current]);
+      setShowSaveTemplateDialog(false);
+      setMessage(`${template.title} was saved to the template library.`);
+    } catch (error) {
+      setErrorMessage(error.message || "Unable to save this template.");
+    } finally {
+      setIsSavingTemplate(false);
     }
   }
 
@@ -1892,6 +2002,13 @@ export default function EmailBuilder() {
     const number = Number(value);
     if (!Number.isFinite(number) || number < 0 || number > 1600) return;
     applySelectedDesign({ height: number });
+  }
+
+  function updateBorderDimension(property, value, maximum) {
+    if (value === "") return;
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0 || number > maximum) return;
+    applySelectedDesign({ [property]: number });
   }
 
   function applyFontSize(value) {
@@ -2076,6 +2193,7 @@ export default function EmailBuilder() {
   const selectedSection = editor ? findCurrentSection(editor) : null;
   const canEditDesign = Boolean(editor && activeDraftId && !isHtmlMode && selectedDesignTarget);
   const canEditDimensions = canEditDesign && selectedDesignTarget.kind !== "button";
+  const canEditBorder = canEditDesign && selectedDesignTarget.kind !== "button";
 
   return (
     <div className="email-builder-page">
@@ -2225,15 +2343,23 @@ export default function EmailBuilder() {
                 </div>
                 <div className="email-workbench-actions">
                   {activeDraftId ? (
-                    <span className={`email-save-state${saveMessage.includes("Could") ? " is-error" : ""}`} role="status">{saveMessage}</span>
+                    <>
+                      <span className={`email-save-state${saveMessage.includes("Could") ? " is-error" : ""}`} role="status">{saveMessage}</span>
+                      <button
+                        type="button"
+                        className="email-secondary-button"
+                        onClick={() => {
+                          setTemplateTitle(activeTitle);
+                          setShowSaveTemplateDialog(true);
+                        }}
+                        disabled={!rawHtml.trim() || isSavingTemplate}
+                      >
+                        <FiFileText aria-hidden="true" /> Save as template
+                      </button>
+                    </>
                   ) : (
                     <button type="button" className="email-primary-button" onClick={cloneToWorkspace} disabled={!rawHtml.trim()}>
                       <FiCopy aria-hidden="true" /> Clone to workspace
-                    </button>
-                  )}
-                  {activeDraftId && (
-                    <button type="button" className="email-secondary-button" onClick={copyHtml} disabled={!rawHtml.trim()}>
-                      <FiCopy aria-hidden="true" /> Copy HTML
                     </button>
                   )}
                 </div>
@@ -2509,6 +2635,75 @@ export default function EmailBuilder() {
                           </div>
                         </div>
                       )}
+                      <label className="email-gradient-toggle">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedDesign.borderColor && selectedDesign.borderWidth > 0)}
+                          disabled={!canEditBorder}
+                          onChange={(event) => {
+                            if (event.target.checked) {
+                              applySelectedDesign({
+                                borderColor: safeHexColor(selectedDesign.borderColor) || "#18323a",
+                                borderWidth: safePixelValue(selectedDesign.borderWidth, 20) || 1,
+                                borderRadius: safePixelValue(selectedDesign.borderRadius, 100) ?? 0
+                              });
+                            } else {
+                              applySelectedDesign({
+                                borderColor: null,
+                                borderWidth: null,
+                                borderRadius: null
+                              });
+                            }
+                          }}
+                        />
+                        <span>Add border</span>
+                      </label>
+                      {selectedDesign.borderColor && selectedDesign.borderWidth > 0 && (
+                        <div className="email-border-controls">
+                          <label className="email-design-color">
+                            <span>Border color</span>
+                            <input
+                              type="color"
+                              aria-label="Selected element border color"
+                              value={safeHexColor(selectedDesign.borderColor) || "#18323a"}
+                              disabled={!canEditBorder}
+                              onChange={(event) => applySelectedDesign({ borderColor: event.target.value })}
+                            />
+                          </label>
+                          <div className="email-dimension-row">
+                            <label>
+                              <span>Border size</span>
+                              <div className="email-unit-input">
+                                <input
+                                  aria-label="Border size in pixels"
+                                  type="number"
+                                  min="0"
+                                  max="20"
+                                  value={selectedDesign.borderWidth}
+                                  disabled={!canEditBorder}
+                                  onChange={(event) => updateBorderDimension("borderWidth", event.target.value, 20)}
+                                />
+                                <span>px</span>
+                              </div>
+                            </label>
+                            <label>
+                              <span>Border radius</span>
+                              <div className="email-unit-input">
+                                <input
+                                  aria-label="Border radius in pixels"
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  value={selectedDesign.borderRadius ?? 0}
+                                  disabled={!canEditBorder}
+                                  onChange={(event) => updateBorderDimension("borderRadius", event.target.value, 100)}
+                                />
+                                <span>px</span>
+                              </div>
+                            </label>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <div className="email-design-group">
@@ -2578,16 +2773,21 @@ export default function EmailBuilder() {
                         <FiCode aria-hidden="true" /> HTML
                       </button>
                     </div>
-                    <label className="email-canvas-background">
-                      <span>Background</span>
-                      <input type="color" value={emailBackground} onChange={(event) => {
-                        if (isHtmlMode) {
-                          updateEmailBackground(event.target.value);
-                        } else {
-                          updateEmailBackground(event.target.value);
-                        }
-                      }} />
-                    </label>
+                    <div className="email-canvas-toolbar-actions">
+                      <button
+                        type="button"
+                        className="email-secondary-button email-preview-copy-button"
+                        onClick={copyHtml}
+                        disabled={!rawHtml.trim()}
+                        title="Copy the email HTML source"
+                      >
+                        <FiCopy aria-hidden="true" /> Copy HTML
+                      </button>
+                      <label className="email-canvas-background">
+                        <span>Background</span>
+                        <input type="color" value={emailBackground} onChange={(event) => updateEmailBackground(event.target.value)} />
+                      </label>
+                    </div>
                   </div>
                   {isHtmlMode ? (
                     <textarea
@@ -2630,7 +2830,8 @@ export default function EmailBuilder() {
                   <iframe
                     className="email-preview-frame"
                     title="Live email preview"
-                    sandbox=""
+                    sandbox="allow-same-origin"
+                    onLoad={handlePreviewFrameLoad}
                     srcDoc={previewHtml || "<!doctype html><html><body></body></html>"}
                   />
                 </section>
@@ -2649,6 +2850,52 @@ export default function EmailBuilder() {
           )}
         </section>
       </div>
+
+      {showSaveTemplateDialog && (
+        <div className="email-dialog-backdrop" role="presentation">
+          <form className="email-dialog" role="dialog" aria-modal="true" aria-labelledby="email-save-template-title" onSubmit={saveAsTemplate}>
+            <div className="email-dialog-heading">
+              <div>
+                <span className="email-builder-eyebrow">TEMPLATE LIBRARY</span>
+                <h2 id="email-save-template-title">Save as a new template</h2>
+              </div>
+              <button
+                type="button"
+                className="email-icon-button"
+                onClick={() => setShowSaveTemplateDialog(false)}
+                aria-label="Close dialog"
+                disabled={isSavingTemplate}
+              >
+                <FiX aria-hidden="true" />
+              </button>
+            </div>
+            <label>
+              <span>Template name</span>
+              <input
+                type="text"
+                required
+                maxLength={160}
+                value={templateTitle}
+                onChange={(event) => setTemplateTitle(event.target.value)}
+                autoFocus
+              />
+            </label>
+            <div className="email-dialog-actions">
+              <button
+                type="button"
+                className="email-secondary-button"
+                onClick={() => setShowSaveTemplateDialog(false)}
+                disabled={isSavingTemplate}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="email-primary-button" disabled={isSavingTemplate || !templateTitle.trim()}>
+                <FiFileText aria-hidden="true" /> {isSavingTemplate ? "Saving…" : "Save template"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {insertDialog && (
         <div className="email-dialog-backdrop" role="presentation">
