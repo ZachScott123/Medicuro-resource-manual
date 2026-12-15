@@ -6,6 +6,9 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { FiMenu, FiX, FiLogIn, FiLogOut, FiArrowRight } from "react-icons/fi";
 
+const siteTitle = "Medicuro Internal Resource Manual";
+const siteIcon = "/medicuro-logo-default.png";
+
 function NavLink({ href, children, className = "", onClick }) {
   const pathname = usePathname();
   const isActive = pathname == href;
@@ -35,6 +38,18 @@ export default function RootLayout({ children }) {
   const isLoginPage = pathname === "/login";
   const isUnauthorizedPage = pathname === "/login-unauthorizedAccount";
   const isAuthPage = isLoginPage || isUnauthorizedPage;
+
+  useEffect(() => {
+    document.title = siteTitle;
+
+    let icon = document.querySelector('link[rel="icon"]');
+    if (!icon) {
+      icon = document.createElement("link");
+      icon.rel = "icon";
+      document.head.appendChild(icon);
+    }
+    icon.href = siteIcon;
+  }, [pathname]);
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 8);
@@ -88,7 +103,7 @@ export default function RootLayout({ children }) {
 
   return (
     <html lang="en">
-        <body className={['min-h-screen flex flex-col antialiased', isAuthPage ? 'login-layout' : '', isAdminPage ? 'admin-layout' : ''].filter(Boolean).join(' ')}>
+      <body className={['min-h-screen flex flex-col antialiased', isAuthPage ? 'login-layout' : '', isAdminPage ? 'admin-layout' : ''].filter(Boolean).join(' ')}>
                     {!isAuthPage && <nav className={['site-nav w-full', isAdminPage ? 'admin-site-nav' : '', isScrolled ? 'site-nav-scrolled' : ''].filter(Boolean).join(' ')}>
             <div className="site-nav-inner">
               <Link href="/" className="brand-logo" aria-label="Medicuro home">

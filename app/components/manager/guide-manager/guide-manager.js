@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { FiAlertCircle, FiArrowLeft, FiDownload, FiBookOpen, FiEdit, FiExternalLink, FiFileText, FiTv, FiFolder, FiGrid, FiLink, FiLink2, FiPlay, FiPlus, FiSave, FiSearch, FiTrash2, FiUpload, FiX } from "react-icons/fi";
+import Link from "next/link";
+import { FiAlertCircle, FiArrowLeft, FiDownload, FiBookOpen, FiEdit, FiExternalLink, FiFileText, FiTv, FiFolder, FiGrid, FiLink, FiLink2, FiMail, FiPlay, FiPlus, FiSave, FiSearch, FiTrash2, FiUpload, FiX } from "react-icons/fi";
 import PageControls from "@/app/components/page-controls";
 
 
@@ -903,6 +904,22 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                       <small><b>{linkItems.length}</b> {linkItems.length === 1 ? "link" : "links"}</small>
                     </span>
                   </button>
+                </div>
+              </nav>
+            )}
+            {canUpload && (
+              <nav className="guide-folder-navigation" aria-label="Browse tools">
+                <div className="guide-folder-navigation-heading">
+                  <span className="guide-folder-navigation-label">Browse tools</span>
+                </div>
+                <div className="guide-folder-menu">
+                  <Link href="/email-builder" className="guide-folder-card guide-view-all-card">
+                    <span className="guide-folder-card-icon"><FiMail aria-hidden="true" /></span>
+                    <span className="guide-folder-card-copy">
+                      <strong>Email Builder</strong>
+                      <small>Create and edit email templates</small>
+                    </span>
+                  </Link>
                 </div>
               </nav>
             )}
