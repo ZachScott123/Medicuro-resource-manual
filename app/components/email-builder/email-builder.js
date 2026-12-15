@@ -524,6 +524,7 @@ function getEmailStyles(value) {
 }
 
 function makeResponsivePreviewHtml(value) {
+  if (!value.trim() || typeof DOMParser === "undefined") return "";
   const parsed = new DOMParser().parseFromString(value, "text/html");
   const style = parsed.createElement("style");
   style.textContent = `
