@@ -15,18 +15,184 @@ import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
-import { FiAlignCenter, FiAlignLeft, FiAlignRight, FiArrowLeft, FiArrowRight, FiArrowDown, FiArrowUp, FiBold, FiCheck, FiCode, FiCopy, FiDownload, FiFileText, FiItalic, FiLink, FiList, FiMail, FiMessageSquare, FiMoreHorizontal, FiPlus, FiRotateCcw, FiRotateCw, FiTrash2, FiUnderline, FiUpload, FiX } from "react-icons/fi";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { FiAlignCenter, FiAlignLeft, FiAlignRight, FiAlertCircle, FiArrowLeft, FiArrowRight, FiArrowDown, FiArrowUp, FiBold, FiCheck, FiCode, FiCopy, FiDownload, FiFileText, FiItalic, FiLink, FiList, FiMail, FiMessageSquare, FiMoreHorizontal, FiPlus, FiRotateCcw, FiRotateCw, FiTrash2, FiUnderline, FiUpload, FiX } from "react-icons/fi";
 
 const emailMaximumSize = 2 * 1024 * 1024;
 const defaultEmailBackground = "#ffffff";
 const editorNodeIdAttribute = "data-email-builder-node-id";
-const visualBlockSelector = "p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, div[data-email-spacer], div[data-email-columns]";
-const sourceNodeTypes = [ "paragraph", "heading", "listItem", "blockquote", "horizontalRule", "image", "table", "tableRow", "tableCell", "tableHeader", "emailSpacer", "emailColumns", "emailColumn" ];
+const sectionCellOriginalStylesAttribute = "data-email-section-original-styles";
+const visualBlockSelector = "table, tr, p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, div[data-email-spacer], div[data-email-columns], div[data-email-column], div[data-email-container]";
+const sourceNodeTypes = [ "paragraph", "heading", "listItem", "blockquote", "horizontalRule", "image", "table", "tableRow", "tableCell", "tableHeader", "emailSpacer", "emailColumns", "emailColumn", "emailContainer" ];
 let nextEditorNodeId = 0;
 
 function createEditorNodeId() {
   nextEditorNodeId += 1;
   return `email-node-${nextEditorNodeId}`;
+}
+
+function safeHexColor(value) {
+  if (typeof value !== "string") return null;
+  if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+  const rgb = value.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);
+  if (!rgb) return null;
+  return `#${rgb.slice(1).map((part) => Math.min(255, Number(part)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function safePixelValue(value, maximum = 1600) {
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= maximum ? Math.round(parsed) : null;
+}
+
+function isSafeGradient(value) {
+  return typeof value === "string" &&
+    /^linear-gradient\(\s*(?:\d{1,3}(?:\.\d+)?deg|to\s+(?:top|right|bottom|left)(?:\s+(?:top|right|bottom|left))?)\s*,\s*(?:#[\da-f]{3,8}\s*(?:\d+(?:\.\d+)?%)?\s*,\s*)+#[\da-f]{3,8}\s*(?:\d+(?:\.\d+)?%)?\s*\)$/i.test(value);
+}
+
+function parseEmailDesign(element) {
+  const designAttributes = [
+    "data-email-design",
+    "data-email-background",
+    "data-email-background-gradient",
+    "data-email-height",
+    "data-email-padding-top",
+    "data-email-padding-right",
+    "data-email-padding-bottom",
+    "data-email-padding-left"
+  ];
+  const hasInlineDesign = [
+    "background-color",
+    "background-image",
+    "height",
+    "min-height",
+    "padding-top",
+    "padding-right",
+    "padding-bottom",
+    "padding-left"
+  ].some((property) => element.style.getPropertyValue(property));
+  if (!designAttributes.some((attribute) => element.hasAttribute(attribute)) && !hasInlineDesign) {
+    return null;
+  }
+
+  let stored = {};
+  try {
+    stored = JSON.parse(element.getAttribute("data-email-design") || "{}");
+  } catch {
+    stored = {};
+  }
+
+  const padding = {};
+  for (const side of ["top", "right", "bottom", "left"]) {
+    const dataValue = element.getAttribute(`data-email-padding-${side}`);
+    const styleValue = element.style.getPropertyValue(`padding-${side}`);
+    const value = safePixelValue(stored.padding?.[side] ?? dataValue ?? styleValue);
+    if (value !== null) padding[side] = value;
+  }
+
+  const height = safePixelValue(
+    stored.height ?? element.getAttribute("data-email-height") ?? element.style.height
+  );
+  const backgroundColor = safeHexColor(
+    stored.backgroundColor ||
+    element.getAttribute("data-email-background") ||
+    element.style.backgroundColor
+  );
+  const gradientValue = stored.backgroundGradient ||
+    element.getAttribute("data-email-background-gradient") ||
+    element.style.backgroundImage;
+  const backgroundGradient = isSafeGradient(gradientValue) ? gradientValue : null;
+  const heightMode = stored.heightMode === "fixed" ||
+    element.getAttribute("data-email-height-mode") === "fixed"
+    ? "fixed"
+    : "min";
+
+  return { backgroundColor, backgroundGradient, height, heightMode, padding };
+}
+
+function getSectionCellOriginalStyles(cell) {
+  try {
+    return JSON.parse(cell.getAttribute(sectionCellOriginalStylesAttribute) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function captureSectionCellStyle(cell, originalStyles, property) {
+  if (!Object.prototype.hasOwnProperty.call(originalStyles, property)) {
+    originalStyles[property] = {
+      value: cell.style.getPropertyValue(property),
+      priority: cell.style.getPropertyPriority(property)
+    };
+  }
+}
+
+function restoreSectionCellStyle(cell, originalStyles, property) {
+  const original = originalStyles[property];
+  if (!original) return false;
+  if (original.value) cell.style.setProperty(property, original.value, original.priority);
+  else cell.style.removeProperty(property);
+  return true;
+}
+
+function captureSectionCellAttribute(cell, originalStyles, attribute) {
+  const key = `@${attribute}`;
+  if (!Object.prototype.hasOwnProperty.call(originalStyles, key)) {
+    originalStyles[key] = {
+      present: cell.hasAttribute(attribute),
+      value: cell.getAttribute(attribute)
+    };
+  }
+}
+
+function restoreSectionCellAttribute(cell, originalStyles, attribute) {
+  const original = originalStyles[`@${attribute}`];
+  if (!original) return false;
+  if (original.present) cell.setAttribute(attribute, original.value);
+  else cell.removeAttribute(attribute);
+  return true;
+}
+
+function renderEmailDesign(design) {
+  if (!design) return {};
+
+  const safeDesign = {
+    backgroundColor: safeHexColor(design?.backgroundColor),
+    backgroundGradient: isSafeGradient(design?.backgroundGradient) ? design.backgroundGradient : null,
+    height: safePixelValue(design?.height),
+    heightMode: design?.heightMode === "fixed" ? "fixed" : "min",
+    padding: {}
+  };
+  for (const side of ["top", "right", "bottom", "left"]) {
+    const value = safePixelValue(design?.padding?.[side]);
+    if (value !== null) safeDesign.padding[side] = value;
+  }
+
+  const style = [];
+  if (safeDesign.backgroundColor) style.push(`background-color: ${safeDesign.backgroundColor}`);
+  if (safeDesign.backgroundGradient) style.push(`background-image: ${safeDesign.backgroundGradient}`);
+  if (safeDesign.height !== null) {
+    style.push(`${safeDesign.heightMode === "fixed" ? "height" : "min-height"}: ${safeDesign.height}px`);
+  }
+  for (const side of ["top", "right", "bottom", "left"]) {
+    const value = safeDesign.padding[side];
+    if (value !== undefined) style.push(`padding-${side}: ${value}px`);
+  }
+
+  const attributes = {
+    "data-email-design": JSON.stringify(safeDesign)
+  };
+  if (safeDesign.backgroundColor) attributes["data-email-background"] = safeDesign.backgroundColor;
+  if (safeDesign.backgroundGradient) attributes["data-email-background-gradient"] = safeDesign.backgroundGradient;
+  if (safeDesign.height !== null) {
+    attributes["data-email-height"] = String(safeDesign.height);
+    attributes["data-email-height-mode"] = safeDesign.heightMode;
+  }
+  for (const side of ["top", "right", "bottom", "left"]) {
+    const value = safeDesign.padding[side];
+    if (value !== undefined) attributes[`data-email-padding-${side}`] = String(value);
+  }
+  if (style.length) attributes.style = style.join("; ");
+  return attributes;
 }
 
 const FontSize = Extension.create({
@@ -49,17 +215,12 @@ const BlockBackground = Extension.create({
   name: "blockBackground",
   addGlobalAttributes() {
     return [{
-      types: ["paragraph", "heading", "blockquote", "tableCell", "tableHeader"],
+      types: ["paragraph", "heading", "blockquote", "tableRow", "tableCell", "tableHeader", "emailColumns", "emailColumn", "emailContainer"],
       attributes: {
-        backgroundColor: {
+        emailDesign: {
           default: null,
-          parseHTML: (element) => element.getAttribute("data-email-background") || null,
-          renderHTML: (attributes) => attributes.backgroundColor
-            ? {
-              "data-email-background": attributes.backgroundColor,
-              style: `background-color: ${attributes.backgroundColor}`
-            }
-            : {}
+          parseHTML: (element) => parseEmailDesign(element),
+          renderHTML: (attributes) => renderEmailDesign(attributes.emailDesign)
         }
       }
     }];
@@ -96,8 +257,38 @@ const EmailLink = Link.extend({
       ...this.parent?.(),
       emailButton: {
         default: false,
-        parseHTML: (element) => element.getAttribute("data-email-button") === "true",
+        parseHTML: (element) => (
+          element.getAttribute("data-email-button") === "true" ||
+          /button|cta/i.test(element.getAttribute("class") || "")
+        ),
         renderHTML: (attributes) => attributes.emailButton ? { "data-email-button": "true" } : {}
+      },
+      emailButtonBackground: {
+        default: null,
+        parseHTML: (element) => safeHexColor(
+          element.getAttribute("data-email-button-background") ||
+          element.style.backgroundColor ||
+          element.getAttribute("bgcolor")
+        ),
+        renderHTML: (attributes) => attributes.emailButtonBackground
+          ? {
+            "data-email-button-background": attributes.emailButtonBackground,
+            style: `background-color: ${attributes.emailButtonBackground}`
+          }
+          : {}
+      },
+      emailButtonGradient: {
+        default: null,
+        parseHTML: (element) => {
+          const value = element.getAttribute("data-email-button-gradient") || element.style.backgroundImage;
+          return isSafeGradient(value) ? value : null;
+        },
+        renderHTML: (attributes) => isSafeGradient(attributes.emailButtonGradient)
+          ? {
+            "data-email-button-gradient": attributes.emailButtonGradient,
+            style: `background-image: ${attributes.emailButtonGradient}`
+          }
+          : {}
       }
     };
   }
@@ -151,6 +342,20 @@ const EmailColumn = Node.create({
   },
   renderHTML({ HTMLAttributes }) {
     return ["div", { ...HTMLAttributes, "data-email-column": "true", class: "email-column" }, 0];
+  }
+});
+
+const EmailContainer = Node.create({
+  name: "emailContainer",
+  group: "block",
+  content: "block+",
+  defining: true,
+  selectable: true,
+  parseHTML() {
+    return [{ tag: "div[data-email-container]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["div", { ...HTMLAttributes, "data-email-container": "true", class: "email-builder-container" }, 0];
   }
 });
 
@@ -220,6 +425,41 @@ const SourceSpan = Mark.create({
   }
 });
 
+const EmailSelection = Extension.create({
+  name: "emailDesignSelection",
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      props: {
+        decorations(state) {
+          const classes = {
+            tableRow: "email-current-section",
+            emailContainer: "email-current-container",
+            emailColumn: "email-current-column",
+            emailColumns: "email-current-columns"
+          };
+          const decorations = [];
+          const $from = state.selection.$from;
+          for (let depth = $from.depth; depth > 0; depth -= 1) {
+            const node = $from.node(depth);
+            const className = classes[node.type.name];
+            if (className) {
+              const position = $from.before(depth);
+              decorations.push(Decoration.node(
+                position,
+                position + node.nodeSize,
+                { class: className }
+              ));
+            }
+          }
+          return decorations.length
+            ? DecorationSet.create(state.doc, decorations)
+            : DecorationSet.empty;
+        }
+      }
+    })];
+  }
+});
+
 const editorExtensions = [
   StarterKit.configure({}),
   TextStyle,
@@ -240,8 +480,10 @@ const editorExtensions = [
   EmailSpacer,
   EmailColumns,
   EmailColumn,
+  EmailContainer,
   SourceElementId,
-  SourceSpan
+  SourceSpan,
+  EmailSelection
 ];
 
 function isSafeColor(value) {
@@ -339,7 +581,7 @@ function prepareVisualSource(value) {
     ));
 
   sourceDocument.body.querySelectorAll(
-    "p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, span, div[data-email-spacer], div[data-email-columns]"
+    "table, tr, p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, span, div[data-email-spacer], div[data-email-columns], div[data-email-column], div[data-email-container]"
   ).forEach((element) => {
     element.setAttribute(editorNodeIdAttribute, createEditorNodeId());
   });
@@ -368,34 +610,157 @@ function prepareVisualSource(value) {
 
 function mergeEditorAttributes(sourceElement, editorElement) {
   const hadIndent = sourceElement.hasAttribute("data-email-indent");
-  const hadBackground = sourceElement.hasAttribute("data-email-background");
+  const designProperties = [
+    ["background-color", "data-email-background"],
+    ["background-image", "data-email-background-gradient"],
+    ["height", "data-email-height"],
+    ["min-height", "data-email-height"],
+    ["padding-top", "data-email-padding-top"],
+    ["padding-right", "data-email-padding-right"],
+    ["padding-bottom", "data-email-padding-bottom"],
+    ["padding-left", "data-email-padding-left"]
+  ];
 
-  for (const property of ["text-align", "margin-left", "background-color"]) {
+  for (const property of ["text-align", "margin-left"]) {
     const value = editorElement.style.getPropertyValue(property);
     if (value) sourceElement.style.setProperty(property, value);
     else if (property === "margin-left" && hadIndent) sourceElement.style.removeProperty(property);
-    else if (property === "background-color" && hadBackground) sourceElement.style.removeProperty(property);
   }
 
-  for (const attribute of ["data-email-indent", "data-email-background", "align", "bgcolor"]) {
+  for (const [property, attribute] of designProperties) {
+    const value = editorElement.style.getPropertyValue(property);
+    if (value) {
+      sourceElement.style.setProperty(property, value);
+    } else if (sourceElement.hasAttribute(attribute) && !editorElement.hasAttribute(attribute)) {
+      sourceElement.style.removeProperty(property);
+    }
+  }
+
+  for (const attribute of [
+    "data-email-indent",
+    "data-email-design",
+    "data-email-background",
+    "data-email-background-gradient",
+    "data-email-height",
+    "data-email-height-mode",
+    "data-email-padding-top",
+    "data-email-padding-right",
+    "data-email-padding-bottom",
+    "data-email-padding-left",
+    "align",
+    "bgcolor"
+  ]) {
     if (editorElement.hasAttribute(attribute)) {
       sourceElement.setAttribute(attribute, editorElement.getAttribute(attribute));
-    } else if (
-      (attribute === "data-email-indent" && hadIndent) ||
-      (attribute === "data-email-background" && hadBackground)
-    ) {
+    } else if (sourceElement.hasAttribute(attribute) &&
+      (attribute.startsWith("data-email-") || attribute === "bgcolor")) {
       sourceElement.removeAttribute(attribute);
     }
   }
 }
 
+function syncSectionStylesToCells(sourceRow, previousDesign) {
+  const emptyDesign = { backgroundColor: null, backgroundGradient: null, height: null, heightMode: "min", padding: {} };
+  const nextDesign = parseEmailDesign(sourceRow) || emptyDesign;
+  previousDesign = previousDesign || emptyDesign;
+  const cells = sourceRow.querySelectorAll(":scope > td, :scope > th");
+  cells.forEach((cell) => {
+    const originalStyles = getSectionCellOriginalStyles(cell);
+    if (nextDesign.backgroundColor) {
+      captureSectionCellStyle(cell, originalStyles, "background-color");
+      captureSectionCellAttribute(cell, originalStyles, "bgcolor");
+      cell.setAttribute("bgcolor", nextDesign.backgroundColor);
+      cell.style.backgroundColor = nextDesign.backgroundColor;
+    } else if (
+      previousDesign.backgroundColor &&
+      !restoreSectionCellStyle(cell, originalStyles, "background-color") &&
+      safeHexColor(cell.style.backgroundColor) === previousDesign.backgroundColor
+    ) {
+      cell.removeAttribute("bgcolor");
+      cell.style.removeProperty("background-color");
+    }
+    if (!nextDesign.backgroundColor && previousDesign.backgroundColor) {
+      restoreSectionCellAttribute(cell, originalStyles, "bgcolor");
+    }
+
+    if (nextDesign.backgroundGradient) {
+      captureSectionCellStyle(cell, originalStyles, "background-image");
+      cell.style.backgroundImage = nextDesign.backgroundGradient;
+    } else if (
+      previousDesign.backgroundGradient &&
+      !restoreSectionCellStyle(cell, originalStyles, "background-image") &&
+      cell.style.backgroundImage === previousDesign.backgroundGradient
+    ) {
+      cell.style.removeProperty("background-image");
+    }
+
+    if (nextDesign.height !== null) {
+      captureSectionCellStyle(cell, originalStyles, "height");
+      captureSectionCellStyle(cell, originalStyles, "min-height");
+      captureSectionCellAttribute(cell, originalStyles, "height");
+      const property = nextDesign.heightMode === "fixed" ? "height" : "min-height";
+      const alternateProperty = nextDesign.heightMode === "fixed" ? "min-height" : "height";
+      cell.style.removeProperty(alternateProperty);
+      cell.style.setProperty(property, `${nextDesign.height}px`);
+      if (nextDesign.heightMode === "fixed") {
+        cell.setAttribute("height", String(nextDesign.height));
+      } else {
+        cell.removeAttribute("height");
+      }
+    } else if (previousDesign.height !== null) {
+      const restoredHeight = restoreSectionCellStyle(cell, originalStyles, "height");
+      const restoredMinHeight = restoreSectionCellStyle(cell, originalStyles, "min-height");
+      if (!restoredHeight) cell.style.removeProperty("height");
+      if (!restoredMinHeight) cell.style.removeProperty("min-height");
+      if (!restoreSectionCellAttribute(cell, originalStyles, "height")) {
+        cell.removeAttribute("height");
+      }
+    }
+
+    for (const side of ["top", "right", "bottom", "left"]) {
+      const next = nextDesign.padding[side];
+      const previous = previousDesign.padding[side];
+      const property = `padding-${side}`;
+      if (next !== undefined) {
+        captureSectionCellStyle(cell, originalStyles, property);
+        cell.style.setProperty(property, `${next}px`);
+      } else if (previous !== undefined && !restoreSectionCellStyle(cell, originalStyles, property)) {
+        cell.style.removeProperty(property);
+      }
+    }
+    if (Object.keys(originalStyles).length) {
+      cell.setAttribute(sectionCellOriginalStylesAttribute, JSON.stringify(originalStyles));
+    }
+  });
+}
+
 function updateSourceBlock(sourceDocument, sourceElement, editorElement) {
+  if (editorElement.matches("table")) {
+    mergeEditorAttributes(sourceElement, editorElement);
+    return;
+  }
+
+  if (editorElement.matches("tr")) {
+    const previousDesign = parseEmailDesign(sourceElement);
+    mergeEditorAttributes(sourceElement, editorElement);
+    sourceElement.setAttribute("data-email-section", "true");
+    syncSectionStylesToCells(sourceElement, previousDesign);
+    return;
+  }
+
   if (editorElement.matches("img")) {
     for (const attribute of ["src", "alt", "title", "width", "height"]) {
       if (editorElement.hasAttribute(attribute)) {
         sourceElement.setAttribute(attribute, editorElement.getAttribute(attribute));
       }
     }
+    return;
+  }
+
+  if (
+    editorElement.matches("div[data-email-container], div[data-email-columns], div[data-email-column]")
+  ) {
+    mergeEditorAttributes(sourceElement, editorElement);
     return;
   }
 
@@ -423,10 +788,46 @@ function insertNewSourceBlock(sourceDocument, sourceMap, visualBlocks, blockInde
   const getMappedNeighbor = (elements) => elements
     .map((element) => sourceMap.get(element.getAttribute(editorNodeIdAttribute)))
     .find((element) => element?.parentNode);
+  const imported = sourceDocument.importNode(editorElement, true);
+
+  if (imported.matches("tr")) {
+    const editorTable = editorElement.closest("table");
+    const sourceTable = editorTable &&
+      sourceMap.get(editorTable.getAttribute(editorNodeIdAttribute));
+    if (sourceTable) {
+      const editorRows = [...editorTable.querySelectorAll("tr")]
+        .filter((row) => row.closest("table") === editorTable);
+      const rowIndex = editorRows.indexOf(editorElement);
+      const getSourceRow = (row) => sourceMap.get(row.getAttribute(editorNodeIdAttribute));
+      const nextRow = editorRows.slice(rowIndex + 1).map(getSourceRow).find((row) => row?.parentNode);
+      const previousRow = editorRows.slice(0, rowIndex).reverse().map(getSourceRow).find((row) => row?.parentNode);
+      const parent = nextRow?.parentNode ||
+        previousRow?.parentNode ||
+        sourceTable.querySelector(":scope > tbody") ||
+        sourceTable;
+
+      if (nextRow?.parentNode === parent) parent.insertBefore(imported, nextRow);
+      else if (previousRow?.parentNode === parent) parent.insertBefore(imported, previousRow.nextSibling);
+      else parent.append(imported);
+
+      imported.setAttribute("data-email-section", "true");
+      syncSectionStylesToCells(imported, null);
+      sourceMap.set(imported.getAttribute(editorNodeIdAttribute), imported);
+      imported.querySelectorAll(`[${editorNodeIdAttribute}]`).forEach((element) => {
+        sourceMap.set(element.getAttribute(editorNodeIdAttribute), element);
+      });
+      return imported;
+    }
+  }
+
   const previous = getMappedNeighbor(visualBlocks.slice(0, blockIndex).reverse());
   const next = getMappedNeighbor(visualBlocks.slice(blockIndex + 1));
   const parent = previous?.parentNode || next?.parentNode || sourceDocument.body;
-  const imported = sourceDocument.importNode(editorElement, true);
+
+  if (imported.matches("tr")) {
+    imported.setAttribute("data-email-section", "true");
+    syncSectionStylesToCells(imported, null);
+  }
 
   if (next?.parentNode === parent) {
     parent.insertBefore(imported, next);
@@ -470,10 +871,33 @@ function reorderSourceSiblings(sourceDocument, visualBlocks) {
   });
 }
 
+function styleEmailButtons(documentNode) {
+  documentNode.body.querySelectorAll("a[data-email-button='true']").forEach((anchor) => {
+    const color = safeHexColor(anchor.getAttribute("data-email-button-background"));
+    const gradient = anchor.getAttribute("data-email-button-gradient");
+    const hasClassStyles = Boolean(anchor.className.trim());
+    if (!hasClassStyles) {
+      anchor.style.display = anchor.style.display || "inline-block";
+      anchor.style.padding = anchor.style.padding || "12px 20px";
+      anchor.style.borderRadius = anchor.style.borderRadius || "6px";
+      anchor.style.fontWeight = anchor.style.fontWeight || "700";
+      anchor.style.textDecoration = anchor.style.textDecoration || "none";
+    }
+    if (color) anchor.style.backgroundColor = color;
+    else if (!anchor.style.backgroundColor && !hasClassStyles) {
+      anchor.style.backgroundColor = "#087c83";
+    }
+    if (isSafeGradient(gradient)) anchor.style.backgroundImage = gradient;
+  });
+}
+
 function serializeVisualSource(sourceDocument) {
   const outputDocument = sourceDocument.cloneNode(true);
   outputDocument.querySelectorAll(`[${editorNodeIdAttribute}]`).forEach((element) => {
     element.removeAttribute(editorNodeIdAttribute);
+  });
+  outputDocument.querySelectorAll(`[${sectionCellOriginalStylesAttribute}]`).forEach((element) => {
+    element.removeAttribute(sectionCellOriginalStylesAttribute);
   });
 
   outputDocument.body.querySelectorAll("div[data-email-spacer]").forEach((spacer) => {
@@ -498,6 +922,7 @@ function serializeVisualSource(sourceDocument) {
     table.setAttribute("cellspacing", "0");
     table.setAttribute("border", "0");
     table.style.width = "100%";
+    table.style.cssText += `; ${columns.style.cssText}`;
     const row = outputDocument.createElement("tr");
     sourceColumns.forEach((sourceColumn) => {
       const cell = outputDocument.createElement("td");
@@ -505,6 +930,8 @@ function serializeVisualSource(sourceDocument) {
       cell.setAttribute("valign", "top");
       cell.style.width = "50%";
       cell.style.padding = "0 8px";
+      if (sourceColumn.hasAttribute("bgcolor")) cell.setAttribute("bgcolor", sourceColumn.getAttribute("bgcolor"));
+      cell.style.cssText += `; ${sourceColumn.style.cssText}`;
       cell.innerHTML = sourceColumn.innerHTML;
       row.append(cell);
     });
@@ -514,18 +941,7 @@ function serializeVisualSource(sourceDocument) {
     columns.replaceWith(table);
   });
 
-  outputDocument.body.querySelectorAll("a[data-email-button='true']").forEach((anchor) => {
-    anchor.style.cssText = [
-      anchor.style.cssText,
-      "display: inline-block",
-      "padding: 12px 20px",
-      "background-color: #087c83",
-      "border-radius: 6px",
-      "color: #ffffff",
-      "font-weight: 700",
-      "text-decoration: none"
-    ].filter(Boolean).join("; ");
-  });
+  styleEmailButtons(outputDocument);
 
   return `<!doctype html>\n${outputDocument.documentElement.outerHTML}`;
 }
@@ -617,18 +1033,7 @@ function buildEmailHtml(content, backgroundColor, styles = "") {
     image.style.display = "block";
   });
 
-  parsed.body.querySelectorAll("a[data-email-button='true']").forEach((anchor) => {
-    anchor.style.cssText = [
-      anchor.style.cssText,
-      "display: inline-block",
-      "padding: 12px 20px",
-      "background-color: #087c83",
-      "border-radius: 6px",
-      "color: #ffffff",
-      "font-weight: 700",
-      "text-decoration: none"
-    ].filter(Boolean).join("; ");
-  });
+  styleEmailButtons(parsed);
 
   parsed.body.querySelectorAll("div[data-email-spacer]").forEach((spacer) => {
     const height = Math.min(120, Math.max(8, Number(spacer.getAttribute("data-email-spacer")) || 24));
@@ -652,6 +1057,7 @@ function buildEmailHtml(content, backgroundColor, styles = "") {
     table.setAttribute("cellspacing", "0");
     table.setAttribute("border", "0");
     table.style.width = "100%";
+    table.style.cssText += `; ${columns.style.cssText}`;
     const row = parsed.createElement("tr");
     sourceColumns.forEach((sourceColumn) => {
       const cell = parsed.createElement("td");
@@ -659,6 +1065,8 @@ function buildEmailHtml(content, backgroundColor, styles = "") {
       cell.setAttribute("valign", "top");
       cell.style.width = "50%";
       cell.style.padding = "0 8px";
+      if (sourceColumn.hasAttribute("bgcolor")) cell.setAttribute("bgcolor", sourceColumn.getAttribute("bgcolor"));
+      cell.style.cssText += `; ${sourceColumn.style.cssText}`;
       cell.innerHTML = sourceColumn.innerHTML;
       row.append(cell);
     });
@@ -712,6 +1120,155 @@ function ToolbarButton({ label, onClick, active = false, disabled = false, child
   );
 }
 
+function getDesignTargets(editor) {
+  const targets = [];
+  const $from = editor.state.selection.$from;
+  const targetDefinitions = {
+    tableRow: { name: "section", label: "Section row", kind: "section" },
+    emailContainer: { name: "container", label: "Container", kind: "container" },
+    emailColumn: { name: "column", label: "Column", kind: "column" },
+    emailColumns: { name: "columns", label: "Columns", kind: "columns" }
+  };
+
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const node = $from.node(depth);
+    const definition = targetDefinitions[node.type.name];
+    if (!definition || targets.some((target) => target.name === definition.name)) continue;
+    targets.push({
+      ...definition,
+      type: node.type.name,
+      node,
+      position: $from.before(depth),
+      attrs: node.attrs
+    });
+  }
+
+  const linkAttributes = editor.getAttributes("link");
+  if (editor.isActive("link") && linkAttributes.emailButton) {
+    targets.unshift({
+      name: "button",
+      label: "Button",
+      kind: "button",
+      type: "link",
+      attrs: linkAttributes
+    });
+  }
+
+  if (!targets.length) {
+    const block = findCurrentTopLevelBlock(editor);
+    if (block) {
+      const label = block.node.type.name === "heading"
+        ? "Heading"
+        : block.node.type.name === "blockquote" ? "Quote" : "Content block";
+      targets.push({
+        name: "block",
+        label,
+        kind: "block",
+        type: block.node.type.name,
+        node: block.node,
+        attrs: block.node.attrs
+      });
+    }
+  }
+
+  return targets;
+}
+
+function getTargetDesign(target) {
+  if (target?.kind === "button") {
+    return {
+      backgroundColor: target.attrs.emailButtonBackground || null,
+      backgroundGradient: target.attrs.emailButtonGradient || null,
+      height: null,
+      heightMode: "min",
+      padding: {}
+    };
+  }
+  return target?.attrs.emailDesign || {
+    backgroundColor: null,
+    backgroundGradient: null,
+    height: null,
+    heightMode: "min",
+    padding: {}
+  };
+}
+
+function parseLinearGradient(value) {
+  const match = typeof value === "string"
+    ? value.match(/^linear-gradient\(\s*(\d+(?:\.\d+)?)deg\s*,\s*(.+)\)$/i)
+    : null;
+  if (!match || !isSafeGradient(value)) {
+    return {
+      angle: 90,
+      stops: [{ color: "#12a899" }, { color: "#176183" }]
+    };
+  }
+
+  const stops = match[2].split(/,\s*(?=#)/).map((part) => {
+    const stop = part.trim().match(/^(#[\da-f]{6})(?:\s+(\d+(?:\.\d+)?)%)?$/i);
+    return stop ? { color: stop[1], position: stop[2] ? Number(stop[2]) : null } : null;
+  });
+  if (stops.length < 2 || stops.length > 5 || stops.some((stop) => !stop)) {
+    return {
+      angle: 90,
+      stops: [{ color: "#12a899" }, { color: "#176183" }]
+    };
+  }
+  return { angle: Math.min(360, Number(match[1])), stops };
+}
+
+function makeLinearGradient(config) {
+  const angle = Math.min(360, Math.max(0, Number(config.angle) || 0));
+  const stops = config.stops.map((stop, index) => {
+    const position = Math.round((index / (config.stops.length - 1)) * 100);
+    return `${safeHexColor(stop.color) || "#12a899"} ${position}%`;
+  });
+  return `linear-gradient(${angle}deg, ${stops.join(", ")})`;
+}
+
+function getFontSizeForSelection(editor) {
+  const { state } = editor;
+  const textStyleType = state.schema.marks.textStyle;
+  const { from, to, empty } = state.selection;
+  if (empty) {
+    const marks = state.storedMarks || state.selection.$from.marks();
+    return marks.find((mark) => mark.type === textStyleType)?.attrs.fontSize || "";
+  }
+
+  const values = new Set();
+  state.doc.nodesBetween(from, to, (node) => {
+    if (!node.isText) return;
+    const mark = node.marks.find((item) => item.type === textStyleType);
+    values.add(mark?.attrs.fontSize || "");
+  });
+  if (!values.size) return "";
+  return values.size === 1 ? [...values][0] : "mixed";
+}
+
+function findCurrentSection(editor) {
+  const $from = editor.state.selection.$from;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const node = $from.node(depth);
+    if (node.type.name !== "tableRow") continue;
+    const tableDepth = depth - 1;
+    const table = $from.node(tableDepth);
+    return {
+      kind: "section",
+      index: $from.index(tableDepth),
+      count: table.childCount,
+      node,
+      parent: $from.node(Math.max(0, tableDepth - 1)),
+      rowPosition: $from.before(depth),
+      table,
+      tableDepth,
+      tablePosition: $from.before(tableDepth)
+    };
+  }
+
+  const block = findCurrentTopLevelBlock(editor);
+  return block ? { ...block, kind: "block", count: editor.state.doc.childCount } : null;
+}
+
 function findCurrentTopLevelBlock(editor) {
   const selectionPosition = editor.state.selection.from;
   let match = null;
@@ -724,6 +1281,36 @@ function findCurrentTopLevelBlock(editor) {
     position = end;
   });
   return match;
+}
+
+function moveCurrentSection(editor, direction) {
+  const selected = findCurrentSection(editor);
+  if (!selected) return;
+  if (selected.kind !== "section") {
+    moveCurrentBlock(editor, direction);
+    return;
+  }
+
+  const targetIndex = selected.index + direction;
+  if (targetIndex < 0 || targetIndex >= selected.count) return;
+  const rows = [];
+  selected.table.forEach((row) => rows.push(row));
+  [rows[selected.index], rows[targetIndex]] = [rows[targetIndex], rows[selected.index]];
+  const replacement = selected.table.type.create(
+    selected.table.attrs,
+    rows,
+    selected.table.marks
+  );
+  const transaction = editor.state.tr.replaceWith(
+    selected.tablePosition,
+    selected.tablePosition + selected.table.nodeSize,
+    replacement
+  );
+  let newRowPosition = selected.tablePosition + 1;
+  for (let index = 0; index < targetIndex; index += 1) newRowPosition += rows[index].nodeSize;
+  const nextPosition = Math.min(newRowPosition + 3, transaction.doc.content.size);
+  editor.view.dispatch(transaction.setSelection(TextSelection.near(transaction.doc.resolve(nextPosition))));
+  editor.view.focus();
 }
 
 function moveCurrentBlock(editor, direction) {
@@ -746,6 +1333,42 @@ function moveCurrentBlock(editor, direction) {
   editor.view.focus();
 }
 
+function deleteCurrentSection(editor) {
+  const selected = findCurrentSection(editor);
+  if (!selected) return;
+  if (selected.kind !== "section") {
+    deleteCurrentBlock(editor);
+    return;
+  }
+
+  let transaction = editor.state.tr;
+  if (selected.count === 1) {
+    if (selected.parent.type.name === "tableCell" || selected.parent.type.name === "tableHeader") {
+      transaction = transaction.replaceWith(
+        selected.tablePosition,
+        selected.tablePosition + selected.table.nodeSize,
+        editor.state.schema.nodes.paragraph.create()
+      );
+    } else {
+      transaction = transaction.delete(
+        selected.tablePosition,
+        selected.tablePosition + selected.table.nodeSize
+      );
+    }
+  } else {
+    transaction = transaction.delete(
+      selected.rowPosition,
+      selected.rowPosition + selected.node.nodeSize
+    );
+  }
+
+  if (transaction.doc.childCount === 0) {
+    transaction.insert(0, editor.state.schema.nodes.paragraph.create());
+  }
+  editor.view.dispatch(transaction);
+  editor.view.focus();
+}
+
 function deleteCurrentBlock(editor) {
   const selected = findCurrentTopLevelBlock(editor);
   if (!selected) return;
@@ -755,6 +1378,76 @@ function deleteCurrentBlock(editor) {
   }
   editor.view.dispatch(transaction);
   editor.view.focus();
+}
+
+function insertEmailSection(editor, content) {
+  const { schema, selection } = editor.state;
+  const selected = findCurrentSection(editor);
+  const currentRow = selected?.kind === "section" ? selected.node : null;
+  const cellCount = Math.max(1, currentRow?.childCount || 1);
+  const cells = [];
+
+  for (let index = 0; index < cellCount; index += 1) {
+    const sourceCell = currentRow?.child(index);
+    const cellType = sourceCell?.type || schema.nodes.tableCell;
+    const paragraph = schema.nodes.paragraph.create();
+    const cellContent = index === 0 ? content : paragraph;
+    const cellAttrs = sourceCell
+      ? {
+        colspan: sourceCell.attrs.colspan,
+        rowspan: 1,
+        colwidth: sourceCell.attrs.colwidth
+      }
+      : null;
+    cells.push(cellType.create(cellAttrs, [cellContent]));
+  }
+
+  const row = schema.nodes.tableRow.create(null, cells);
+  let transaction = editor.state.tr;
+  let selectionPosition;
+
+  if (selected?.kind === "section") {
+    const insertPosition = selected.rowPosition + selected.node.nodeSize;
+    transaction = transaction.insert(insertPosition, row);
+    selectionPosition = insertPosition + 3;
+  } else {
+    const table = schema.nodes.table.create(null, [row]);
+    const currentBlock = findCurrentTopLevelBlock(editor);
+    const insertPosition = currentBlock
+      ? currentBlock.start + currentBlock.node.nodeSize
+      : selection.to;
+    transaction = transaction.insert(insertPosition, table);
+    selectionPosition = insertPosition + 4;
+  }
+
+  const safePosition = Math.min(selectionPosition, transaction.doc.content.size);
+  editor.view.dispatch(transaction.setSelection(
+    TextSelection.near(transaction.doc.resolve(safePosition))
+  ));
+  editor.view.focus();
+}
+
+function createSectionContent(schema, type) {
+  const paragraph = (text = "") => schema.nodes.paragraph.create(
+    null,
+    text ? schema.text(text) : null
+  );
+  switch (type) {
+    case "divider":
+      return schema.nodes.horizontalRule.create();
+    case "spacer":
+      return schema.nodes.emailSpacer.create({ height: 24 });
+    case "columns":
+      return schema.nodes.emailColumns.create(null, [
+        schema.nodes.emailColumn.create(null, [paragraph("First column")]),
+        schema.nodes.emailColumn.create(null, [paragraph("Second column")])
+      ]);
+    case "image":
+    case "button":
+      return paragraph();
+    default:
+      return paragraph("Write your email section here.");
+  }
 }
 
 export default function EmailBuilder() {
@@ -777,7 +1470,18 @@ export default function EmailBuilder() {
   const [insertLabel, setInsertLabel] = useState("");
   const [insertUrl, setInsertUrl] = useState("");
   const [isEditingExisting, setIsEditingExisting] = useState(false);
+  const [isNewSectionTarget, setIsNewSectionTarget] = useState(false);
+  const [editorRevision, setEditorRevision] = useState(0);
+  const [fontSizeInput, setFontSizeInput] = useState("");
+  const [fontSizeIsMixed, setFontSizeIsMixed] = useState(false);
+  const [designPanelOpen, setDesignPanelOpen] = useState(true);
+  const [selectedStyleTargetName, setSelectedStyleTargetName] = useState("");
+  const [gradientConfig, setGradientConfig] = useState({
+    angle: 90,
+    stops: [{ color: "#12a899" }, { color: "#176183" }]
+  });
   const fileInputRef = useRef(null);
+  const newSectionTargetRef = useRef(false);
   const htmlModeRef = useRef(false);
   const suppressVisualSyncRef = useRef(false);
   const backgroundRef = useRef(defaultEmailBackground);
@@ -806,6 +1510,49 @@ export default function EmailBuilder() {
   });
 
   const previewHtml = useMemo(() => makeResponsivePreviewHtml(rawHtml), [rawHtml]);
+  const designTargets = editor ? getDesignTargets(editor) : [];
+  const selectedDesignTarget = designTargets.find((target) => target.name === selectedStyleTargetName)
+    || designTargets[0]
+    || null;
+  const selectedDesign = getTargetDesign(selectedDesignTarget);
+
+  useEffect(() => {
+    if (!editor) return undefined;
+    const refreshEditorState = ({ transaction } = {}) => {
+      setEditorRevision((revision) => revision + 1);
+      const currentFontSize = getFontSizeForSelection(editor);
+      setFontSizeIsMixed(currentFontSize === "mixed");
+      if (currentFontSize !== "mixed") {
+        setFontSizeInput(currentFontSize.replace(/px$/i, ""));
+      }
+
+      const targets = getDesignTargets(editor);
+      if (transaction?.selectionSet) {
+        setSelectedStyleTargetName(targets[0]?.name || "");
+      } else {
+        setSelectedStyleTargetName((current) => (
+          targets.some((target) => target.name === current)
+            ? current
+            : targets[0]?.name || ""
+        ));
+      }
+    };
+    editor.on("transaction", refreshEditorState);
+    refreshEditorState();
+    return () => editor.off("transaction", refreshEditorState);
+  }, [editor]);
+
+  useEffect(() => {
+    if (selectedDesign.backgroundGradient) {
+      setGradientConfig(parseLinearGradient(selectedDesign.backgroundGradient));
+      return;
+    }
+    const firstColor = safeHexColor(selectedDesign.backgroundColor) || "#12a899";
+    setGradientConfig({
+      angle: 90,
+      stops: [{ color: firstColor }, { color: "#176183" }]
+    });
+  }, [editorRevision, selectedDesignTargetName]);
 
   useEffect(() => {
     let active = true;
@@ -1057,38 +1804,147 @@ export default function EmailBuilder() {
     }
   }
 
+  function applySelectedDesign(patch) {
+    if (!editor || !selectedDesignTarget) return;
+    if (selectedDesignTarget.kind === "button") {
+      const linkPatch = {};
+      if (Object.prototype.hasOwnProperty.call(patch, "backgroundColor")) {
+        linkPatch.emailButtonBackground = patch.backgroundColor;
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, "backgroundGradient")) {
+        linkPatch.emailButtonGradient = patch.backgroundGradient;
+      }
+      editor.chain().focus().extendMarkRange("link").updateAttributes("link", linkPatch).run();
+      return;
+    }
+
+    const currentDesign = getTargetDesign(selectedDesignTarget);
+    const nextDesign = { ...currentDesign, ...patch };
+    if (patch.padding) {
+      nextDesign.padding = { ...currentDesign.padding, ...patch.padding };
+    }
+
+    if (selectedDesignTarget.kind === "section") {
+      const { node, position } = selectedDesignTarget;
+      const transaction = editor.state.tr.setNodeMarkup(position, undefined, {
+        ...node.attrs,
+        emailDesign: nextDesign
+      });
+      let cellPosition = position + 1;
+      node.forEach((cell) => {
+        if (cell.type.name === "tableCell" || cell.type.name === "tableHeader") {
+          transaction.setNodeMarkup(cellPosition, undefined, {
+            ...cell.attrs,
+            emailDesign: nextDesign
+          });
+        }
+        cellPosition += cell.nodeSize;
+      });
+      editor.view.dispatch(transaction);
+      editor.view.focus();
+      return;
+    }
+
+    editor.chain().focus().updateAttributes(selectedDesignTarget.type, {
+      emailDesign: nextDesign
+    }).run();
+  }
+
+  function applyBackgroundColor(value) {
+    if (!safeHexColor(value)) return;
+    applySelectedDesign({ backgroundColor: value, backgroundGradient: null });
+  }
+
+  function updateGradient(nextConfig) {
+    setGradientConfig(nextConfig);
+    const gradient = makeLinearGradient(nextConfig);
+    applySelectedDesign({
+      backgroundColor: safeHexColor(nextConfig.stops[0]?.color) || "#12a899",
+      backgroundGradient: gradient
+    });
+  }
+
+  function updatePadding(side, value) {
+    const currentPadding = selectedDesign.padding || {};
+    const nextPadding = { ...currentPadding };
+    if (value === "") {
+      delete nextPadding[side];
+    } else {
+      const number = Number(value);
+      if (!Number.isFinite(number) || number < 0 || number > 1600) return;
+      nextPadding[side] = number;
+    }
+    applySelectedDesign({ padding: nextPadding });
+  }
+
+  function updateHeight(value) {
+    if (value === "") {
+      applySelectedDesign({ height: null });
+      return;
+    }
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0 || number > 1600) return;
+    applySelectedDesign({ height: number });
+  }
+
+  function applyFontSize() {
+    if (!editor) return;
+    if (fontSizeInput.trim() === "") {
+      editor.chain().focus().setMark("textStyle", { fontSize: null }).removeEmptyTextStyle().run();
+      setErrorMessage("");
+      return;
+    }
+    const size = Number(fontSizeInput);
+    if (!Number.isFinite(size) || size < 6 || size > 96) {
+      setErrorMessage("Font size must be between 6 and 96 pixels.");
+      return;
+    }
+    editor.chain().focus().setMark("textStyle", { fontSize: `${size}px` }).run();
+    setErrorMessage("");
+  }
+
+  function closeInsertDialog() {
+    if (newSectionTargetRef.current && editor) {
+      deleteCurrentSection(editor);
+    }
+    newSectionTargetRef.current = false;
+    setIsNewSectionTarget(false);
+    setInsertDialog(null);
+    setIsEditingExisting(false);
+  }
+
   function insertSection(type) {
     if (!editor) return;
-    switch (type) {
-      case "text":
-        editor.chain().focus().insertContent("<p>Write your email text here.</p>").run();
-        break;
-      case "image":
-      case "button":
-      case "link":
-        setInsertUrl("");
-        setInsertLabel(type === "image" ? "Describe the image" : type === "button" ? "Learn more" : "Link text");
-        setIsEditingExisting(type === "image" ? editor.isActive("image") : editor.isActive("link"));
-        setInsertDialog(type);
-        break;
-      case "divider":
-        editor.chain().focus().setHorizontalRule().run();
-        break;
-      case "spacer":
-        editor.chain().focus().insertContent({ type: "emailSpacer", attrs: { height: 24 } }).run();
-        break;
-      case "columns":
-        editor.chain().focus().insertContent({
-          type: "emailColumns",
-          content: [
-            { type: "emailColumn", content: [{ type: "paragraph", content: [{ type: "text", text: "First column" }] }] },
-            { type: "emailColumn", content: [{ type: "paragraph", content: [{ type: "text", text: "Second column" }] }] }
-          ]
-        }).run();
-        break;
-      default:
-        break;
+    if (type === "container") {
+      const paragraph = editor.state.schema.nodes.paragraph.create(
+        null,
+        editor.state.schema.text("Add content inside this container.")
+      );
+      editor.chain().focus().insertContent({
+        type: "emailContainer",
+        attrs: {
+          emailDesign: {
+            backgroundColor: null,
+            backgroundGradient: null,
+            height: null,
+            heightMode: "min",
+            padding: { left: 12, right: 12 }
+          }
+        },
+        content: [paragraph.toJSON()]
+      }).run();
+      return;
     }
+
+    insertEmailSection(editor, createSectionContent(editor.state.schema, type));
+    if (!["image", "button", "link"].includes(type)) return;
+
+    newSectionTargetRef.current = true;
+    setIsNewSectionTarget(true);
+    setInsertUrl("");
+    setInsertLabel(type === "image" ? "Describe the image" : type === "button" ? "Learn more" : "Link text");
+    setIsEditingExisting(false);
+    setInsertDialog(type);
   }
 
   function saveInsertDialog(event) {
@@ -1108,7 +1964,29 @@ export default function EmailBuilder() {
     }
 
     const safeText = insertLabel.trim() || (insertDialog === "image" ? "Email image" : "Click here");
-    if (insertDialog === "image") {
+    if (newSectionTargetRef.current) {
+      if (insertDialog === "image") {
+        editor.chain().focus().setImage({ src: insertUrl.trim(), alt: safeText, title: safeText }).run();
+      } else {
+        const mark = {
+          type: "link",
+          attrs: {
+            href: insertUrl.trim(),
+            target: "_blank",
+            emailButton: insertDialog === "button"
+          }
+        };
+        const marks = [mark];
+        if (insertDialog === "button") {
+          marks.push({ type: "textStyle", attrs: { color: "#ffffff" } });
+        }
+        editor.chain().focus().insertContent({
+          type: "text",
+          text: safeText,
+          marks
+        }).run();
+      }
+    } else if (insertDialog === "image") {
       if (isEditingExisting) {
         editor.chain().focus().updateAttributes("image", { src: insertUrl.trim(), alt: safeText, title: safeText }).run();
       } else {
@@ -1128,6 +2006,8 @@ export default function EmailBuilder() {
         content: [{ type: "text", text: safeText, marks: [mark] }]
       }).run();
     }
+    newSectionTargetRef.current = false;
+    setIsNewSectionTarget(false);
     setInsertDialog(null);
     setIsEditingExisting(false);
     setErrorMessage("");
@@ -1141,6 +2021,30 @@ export default function EmailBuilder() {
       setErrorMessage("");
     } catch (error) {
       setErrorMessage(error.message || "Clipboard access was denied. Check your browser permissions and try again.");
+    }
+  }
+
+  async function copyPreviewEmail() {
+    if (!rawHtml.trim()) return;
+    try {
+      const emailHtml = sanitizeForExport(rawHtml);
+      const emailDocument = new DOMParser().parseFromString(emailHtml, "text/html");
+      const plainText = emailDocument.body.innerText || emailDocument.body.textContent || "";
+      if (navigator.clipboard.write && typeof ClipboardItem !== "undefined") {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([emailHtml], { type: "text/html" }),
+            "text/plain": new Blob([plainText], { type: "text/plain" })
+          })
+        ]);
+        setMessage("Email preview copied to the clipboard.");
+      } else {
+        await navigator.clipboard.writeText(plainText);
+        setMessage("Email preview copied as plain text.");
+      }
+      setErrorMessage("");
+    } catch (error) {
+      setErrorMessage(error.message || "Unable to copy the email preview. Check your browser clipboard permissions.");
     }
   }
 
@@ -1161,7 +2065,9 @@ export default function EmailBuilder() {
   }
 
   const hasEmail = Boolean(activeTemplateId || activeDraftId);
-  const selectedBlock = editor ? findCurrentTopLevelBlock(editor) : null;
+  const selectedSection = editor ? findCurrentSection(editor) : null;
+  const canEditDesign = Boolean(editor && hasEmail && !isHtmlMode && selectedDesignTarget);
+  const canEditDimensions = canEditDesign && selectedDesignTarget.kind !== "button";
 
   return (
     <div className="email-builder-page">
@@ -1318,7 +2224,7 @@ export default function EmailBuilder() {
 
               {!activeDraftId && (
                 <div className="email-template-note">
-                  This is a working preview. Clone it to your workspace to save edits without changing the shared template.
+                  <FiAlertCircle aria-hidden="true" /> <b>This is a shared template!</b> Clone it to your workspace to save edits without modifying the shared template.
                 </div>
               )}
 
@@ -1342,24 +2248,33 @@ export default function EmailBuilder() {
                   <option value="Trebuchet MS, sans-serif">Trebuchet MS</option>
                   <option value="Times New Roman, serif">Times New Roman</option>
                 </select>
-                <select
-                  aria-label="Font size"
-                  className="email-toolbar-select email-size-select"
-                  defaultValue="16px"
-                  disabled={!editor}
-                  onChange={(event) => {
-                    if (event.target.value) {
-                      editor?.chain().focus().setMark("textStyle", { fontSize: event.target.value }).run();
-                    } else {
-                      editor?.chain().focus().setMark("textStyle", { fontSize: null }).removeEmptyTextStyle().run();
-                    }
-                  }}
-                >
-                  <option value="13px">Small</option>
-                  <option value="16px">Normal</option>
-                  <option value="20px">Large</option>
-                  <option value="28px">Huge</option>
-                </select>
+                <div className="email-font-size-control">
+                  <label htmlFor="email-font-size">Font size</label>
+                  <div>
+                    <input
+                      id="email-font-size"
+                      aria-label="Font size in pixels"
+                      type="number"
+                      min="6"
+                      max="96"
+                      step="1"
+                      value={fontSizeInput}
+                      placeholder={fontSizeIsMixed ? "Mixed" : "16"}
+                      disabled={!editor || !hasEmail || isHtmlMode}
+                      onChange={(event) => setFontSizeInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          applyFontSize();
+                        }
+                      }}
+                    />
+                    <span>px</span>
+                    <button type="button" onClick={applyFontSize} disabled={!editor || !hasEmail || isHtmlMode} title="Apply font size">
+                      Apply
+                    </button>
+                  </div>
+                </div>
                 <div className="email-toolbar-divider" />
                 <div className="email-toolbar-group">
                   <ToolbarButton label="Bold" active={Boolean(editor?.isActive("bold"))} disabled={!editor} onClick={() => editor?.chain().focus().toggleBold().run()}><FiBold /></ToolbarButton>
@@ -1374,12 +2289,6 @@ export default function EmailBuilder() {
                   </label>
                   <label className="email-color-tool is-highlight" title="Text background color">
                     <span>▰</span><input aria-label="Text background color" type="color" defaultValue="#fff3a6" disabled={!editor} onChange={(event) => editor?.chain().focus().setHighlight({ color: event.target.value }).run()} />
-                  </label>
-                  <label className="email-color-tool is-section-color" title="Section background color">
-                    <span>▣</span><input aria-label="Section background color" type="color" defaultValue="#f1f6f7" disabled={!editor} onChange={(event) => {
-                      const blockType = editor?.isActive("heading") ? "heading" : editor?.isActive("tableCell") ? "tableCell" : "paragraph";
-                      editor?.chain().focus().updateAttributes(blockType, { backgroundColor: event.target.value }).run();
-                    }} />
                   </label>
                   <label className="email-color-tool is-email-color" title="Email background color">
                     <span>▧</span><input aria-label="Email background color" type="color" value={emailBackground} disabled={!editor} onChange={(event) => updateEmailBackground(event.target.value)} />
@@ -1409,29 +2318,228 @@ export default function EmailBuilder() {
                     setInsertLabel(editor?.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to) || "Link text");
                     setInsertUrl(existing);
                     setIsEditingExisting(Boolean(editor?.isActive("link")));
+                    newSectionTargetRef.current = false;
+                    setIsNewSectionTarget(false);
                     setInsertDialog("link");
                   }}><FiLink /></ToolbarButton>
                 </div>
                 <div className="email-toolbar-divider" />
                 <div className="email-toolbar-group email-section-controls">
                   <label className="email-add-section-label" htmlFor="email-add-section">Add section</label>
-                  <select id="email-add-section" className="email-toolbar-select" defaultValue="" disabled={!editor} onChange={(event) => {
+                  <select id="email-add-section" className="email-toolbar-select" defaultValue="" disabled={!editor || !hasEmail || isHtmlMode} onChange={(event) => {
                     if (event.target.value) insertSection(event.target.value);
                     event.target.value = "";
                   }}>
                     <option value="" disabled>Choose…</option>
-                    <option value="text">Text</option>
-                    <option value="image">Image</option>
-                    <option value="button">Button</option>
-                    <option value="divider">Divider</option>
-                    <option value="spacer">Spacer</option>
-                    <option value="columns">Two columns</option>
+                    <optgroup label="Email sections (table rows)">
+                      <option value="text">Text row</option>
+                      <option value="image">Image row</option>
+                      <option value="button">Button row</option>
+                      <option value="divider">Divider row</option>
+                      <option value="spacer">Spacer row</option>
+                      <option value="columns">Two-column row</option>
+                    </optgroup>
+                    <optgroup label="Separate layout element">
+                      <option value="container">Add container</option>
+                    </optgroup>
                   </select>
-                  <ToolbarButton label="Move section up" disabled={!editor || !selectedBlock || selectedBlock.index === 0} onClick={() => moveCurrentBlock(editor, -1)}><FiArrowUp /></ToolbarButton>
-                  <ToolbarButton label="Move section down" disabled={!editor || !selectedBlock || selectedBlock.index >= (editor?.state.doc.childCount || 0) - 1} onClick={() => moveCurrentBlock(editor, 1)}><FiArrowDown /></ToolbarButton>
-                  <ToolbarButton label="Delete section" disabled={!editor || !selectedBlock} onClick={() => deleteCurrentBlock(editor)}><FiTrash2 /></ToolbarButton>
+                  <ToolbarButton label="Move section up" disabled={!editor || !hasEmail || isHtmlMode || !selectedSection || selectedSection.index === 0} onClick={() => moveCurrentSection(editor, -1)}><FiArrowUp /></ToolbarButton>
+                  <ToolbarButton label="Move section down" disabled={!editor || !hasEmail || isHtmlMode || !selectedSection || selectedSection.index >= selectedSection.count - 1} onClick={() => moveCurrentSection(editor, 1)}><FiArrowDown /></ToolbarButton>
+                  <ToolbarButton label="Delete section" disabled={!editor || !hasEmail || isHtmlMode || !selectedSection} onClick={() => deleteCurrentSection(editor)}><FiTrash2 /></ToolbarButton>
                 </div>
               </div>
+
+              <section className="email-design-panel" aria-label="Selected element design" data-selection-revision={editorRevision}>
+                <div className="email-design-panel-heading">
+                  <div>
+                    <span className="email-builder-eyebrow">DESIGN INSPECTOR</span>
+                    <strong>{selectedDesignTarget?.label || "Select a layout element"}</strong>
+                    {isNewSectionTarget && <small>New row section</small>}
+                  </div>
+                  <div className="email-design-target">
+                    <label htmlFor="email-design-target">Style target</label>
+                    <select
+                      id="email-design-target"
+                      value={selectedDesignTarget?.name || ""}
+                      disabled={!designTargets.length || isHtmlMode}
+                      onChange={(event) => setSelectedStyleTargetName(event.target.value)}
+                    >
+                      {designTargets.map((target) => (
+                        <option key={target.name} value={target.name}>{target.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    className="email-design-collapse"
+                    aria-expanded={designPanelOpen}
+                    onClick={() => setDesignPanelOpen((open) => !open)}
+                  >
+                    {designPanelOpen ? "Hide controls" : "Show controls"}
+                  </button>
+                </div>
+
+                {designPanelOpen && (
+                  <div className="email-design-controls">
+                    <div className="email-design-group">
+                      <h3>Background</h3>
+                      <label className="email-design-color">
+                        <span>{selectedDesignTarget?.kind === "button" ? "Button fill" : "Fill color"}</span>
+                        <input
+                          type="color"
+                          aria-label={selectedDesignTarget?.kind === "button" ? "Button fill color" : "Selected element background color"}
+                          value={safeHexColor(selectedDesign.backgroundColor) || "#ffffff"}
+                          disabled={!canEditDesign}
+                          onChange={(event) => applyBackgroundColor(event.target.value)}
+                        />
+                      </label>
+                      <label className="email-gradient-toggle">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedDesign.backgroundGradient)}
+                          disabled={!canEditDesign}
+                          onChange={(event) => {
+                            if (event.target.checked) {
+                              const color = safeHexColor(selectedDesign.backgroundColor) || gradientConfig.stops[0].color;
+                              updateGradient({
+                                ...gradientConfig,
+                                stops: [{ color }, ...gradientConfig.stops.slice(1)]
+                              });
+                            } else {
+                              applySelectedDesign({ backgroundGradient: null });
+                            }
+                          }}
+                        />
+                        <span>Use linear gradient</span>
+                      </label>
+                      {selectedDesign.backgroundGradient && (
+                        <div className="email-gradient-controls">
+                          <label>
+                            <span>Angle</span>
+                            <div className="email-unit-input">
+                              <input
+                                aria-label="Gradient angle in degrees"
+                                type="number"
+                                min="0"
+                                max="360"
+                                step="15"
+                                value={gradientConfig.angle}
+                                disabled={!canEditDesign}
+                                onChange={(event) => {
+                                  const angle = Number(event.target.value);
+                                  if (angle >= 0 && angle <= 360) updateGradient({ ...gradientConfig, angle });
+                                }}
+                              />
+                              <span>deg</span>
+                            </div>
+                          </label>
+                          <div className="email-gradient-stops">
+                            {gradientConfig.stops.map((stop, index) => (
+                              <label key={`gradient-stop-${index}`} className="email-gradient-stop">
+                                <span>Stop {index + 1}</span>
+                                <input
+                                  type="color"
+                                  aria-label={`Gradient stop ${index + 1} color`}
+                                  value={safeHexColor(stop.color) || "#12a899"}
+                                  disabled={!canEditDesign}
+                                  onChange={(event) => {
+                                    const stops = gradientConfig.stops.map((item, stopIndex) => (
+                                      stopIndex === index ? { ...item, color: event.target.value } : item
+                                    ));
+                                    updateGradient({ ...gradientConfig, stops });
+                                  }}
+                                />
+                                {gradientConfig.stops.length > 2 && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove gradient stop ${index + 1}`}
+                                    disabled={!canEditDesign}
+                                    onClick={() => updateGradient({
+                                      ...gradientConfig,
+                                      stops: gradientConfig.stops.filter((_, stopIndex) => stopIndex !== index)
+                                    })}
+                                  >
+                                    <FiX aria-hidden="true" />
+                                  </button>
+                                )}
+                              </label>
+                            ))}
+                            {gradientConfig.stops.length < 5 && (
+                              <button
+                                type="button"
+                                className="email-gradient-add-stop"
+                                disabled={!canEditDesign}
+                                onClick={() => updateGradient({
+                                  ...gradientConfig,
+                                  stops: [
+                                    ...gradientConfig.stops,
+                                    { color: gradientConfig.stops[gradientConfig.stops.length - 1]?.color || "#176183" }
+                                  ]
+                                })}
+                              >
+                                <FiPlus aria-hidden="true" /> Add stop
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="email-design-group">
+                      <h3>Size & spacing</h3>
+                      <div className="email-dimension-row">
+                        <label>
+                          <span>Height</span>
+                          <div className="email-unit-input">
+                            <input
+                              aria-label="Selected element height in pixels"
+                              type="number"
+                              min="0"
+                              max="1600"
+                              value={selectedDesign.height ?? ""}
+                              placeholder="Auto"
+                              disabled={!canEditDimensions}
+                              onChange={(event) => updateHeight(event.target.value)}
+                            />
+                            <span>px</span>
+                          </div>
+                        </label>
+                        <label>
+                          <span>Height behavior</span>
+                          <select
+                            value={selectedDesign.heightMode || "min"}
+                            disabled={!canEditDimensions || selectedDesign.height === null}
+                            onChange={(event) => applySelectedDesign({ heightMode: event.target.value })}
+                          >
+                            <option value="min">Minimum</option>
+                            <option value="fixed">Fixed</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div className="email-padding-grid" aria-label="Padding in pixels">
+                        {["top", "right", "bottom", "left"].map((side) => (
+                          <label key={side}>
+                            <span>{side[0].toUpperCase() + side.slice(1)}</span>
+                            <div className="email-unit-input">
+                              <input
+                                aria-label={`${side} padding in pixels`}
+                                type="number"
+                                min="0"
+                                max="1600"
+                                value={selectedDesign.padding?.[side] ?? ""}
+                                placeholder="Auto"
+                                disabled={!canEditDimensions}
+                                onChange={(event) => updatePadding(side, event.target.value)}
+                              />
+                              <span>px</span>
+                            </div>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </section>
 
               <div className={`email-canvas-layout${isHtmlMode ? " is-html" : ""}`}>
                 <section className="email-canvas-panel" aria-label={isHtmlMode ? "HTML source" : "Visual email editor"}>
@@ -1480,7 +2588,18 @@ export default function EmailBuilder() {
                       <span className="email-builder-eyebrow">LIVE PREVIEW</span>
                       <strong>{activeTitle || "Untitled email"}</strong>
                     </div>
-                    <span className="email-preview-device">600 px</span>
+                    <div className="email-preview-actions">
+                      <button
+                        type="button"
+                        className="email-secondary-button email-preview-copy-button"
+                        onClick={copyPreviewEmail}
+                        disabled={!rawHtml.trim()}
+                        title="Copy the full email preview"
+                      >
+                        <FiCopy aria-hidden="true" /> Copy email
+                      </button>
+                      <span className="email-preview-device">600 px</span>
+                    </div>
                   </div>
                   <iframe
                     className="email-preview-frame"
@@ -1503,7 +2622,7 @@ export default function EmailBuilder() {
                 <span className="email-builder-eyebrow">ADD CONTENT</span>
                 <h2 id="email-insert-title">{insertDialog === "image" ? "Add an image" : insertDialog === "button" ? "Add a button" : "Add a link"}</h2>
               </div>
-              <button type="button" className="email-icon-button" onClick={() => setInsertDialog(null)} aria-label="Close dialog"><FiX aria-hidden="true" /></button>
+              <button type="button" className="email-icon-button" onClick={closeInsertDialog} aria-label="Close dialog"><FiX aria-hidden="true" /></button>
             </div>
             <label>
               <span>{insertDialog === "image" ? "Image URL" : "Destination URL"}</span>
@@ -1514,7 +2633,7 @@ export default function EmailBuilder() {
               <input type="text" maxLength={200} required value={insertLabel} onChange={(event) => setInsertLabel(event.target.value)} />
             </label>
             <div className="email-dialog-actions">
-              <button type="button" className="email-secondary-button" onClick={() => setInsertDialog(null)}>Cancel</button>
+              <button type="button" className="email-secondary-button" onClick={closeInsertDialog}>Cancel</button>
               <button type="submit" className="email-primary-button"><FiPlus aria-hidden="true" /> Add</button>
             </div>
           </form>
