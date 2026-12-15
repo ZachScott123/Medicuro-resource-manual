@@ -1553,7 +1553,7 @@ export default function EmailBuilder() {
       angle: 90,
       stops: [{ color: firstColor }, { color: "#176183" }]
     });
-  }, [editorRevision, selectedDesignTargetName]);
+  }, [editorRevision, selectedStyleTargetName]);
 
   useEffect(() => {
     let active = true;
