@@ -4588,6 +4588,24 @@ body:has(.admin-notes) {
 	background: #edf9f5;
 	border: 1px solid #c5eadd;
 	color: #17684f;
+	animation: email-builder-notice-fade 8s ease forwards;
+}
+
+@keyframes email-builder-notice-fade {
+	0%, 92% {
+		opacity: 1;
+	}
+
+	100% {
+		opacity: 0;
+		transform: translateY(-0.2rem);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.email-builder-notice {
+		animation: none;
+	}
 }
 
 .email-builder-layout {
@@ -4855,6 +4873,35 @@ body:has(.admin-notes) {
 	overflow: hidden;
 }
 
+.email-template-title {
+	color: var(--ink);
+	display: block;
+	font-size: 1.1rem;
+	font-weight: 800;
+	padding: 0.25rem 0;
+}
+
+.email-workbench.is-template-preview .email-editor-toolbar,
+.email-workbench.is-template-preview .email-design-panel,
+.email-workbench.is-template-preview .email-canvas-layout {
+	display: none;
+}
+
+.email-template-preview {
+	background: #e8edef;
+	border-top: 1px solid #e6edef;
+	min-height: 45rem;
+}
+
+.email-template-preview-frame {
+	background: #e8edef;
+	border: 0;
+	display: block;
+	height: min(80vh, 68rem);
+	min-height: 45rem;
+	width: 100%;
+}
+
 .email-workbench-header {
 	align-items: center;
 	border-bottom: 1px solid #e5edef;
@@ -5045,7 +5092,6 @@ body:has(.admin-notes) {
 	gap: 0.15rem;
 }
 
-.email-font-size-control > label,
 .email-design-target > label,
 .email-design-group label > span {
 	color: #637b80;
@@ -5079,7 +5125,6 @@ body:has(.admin-notes) {
 	font-size: 0.68rem;
 }
 
-.email-font-size-control button,
 .email-gradient-stop button,
 .email-gradient-add-stop,
 .email-design-collapse {
@@ -5099,7 +5144,6 @@ body:has(.admin-notes) {
 	padding: 0.3rem 0.55rem;
 }
 
-.email-font-size-control button:hover:not(:disabled),
 .email-gradient-stop button:hover:not(:disabled),
 .email-gradient-add-stop:hover:not(:disabled),
 .email-design-collapse:hover {
@@ -5108,7 +5152,6 @@ body:has(.admin-notes) {
 	color: #075e65;
 }
 
-.email-font-size-control button:disabled,
 .email-gradient-stop button:disabled,
 .email-gradient-add-stop:disabled {
 	cursor: not-allowed;
@@ -5368,8 +5411,7 @@ body:has(.admin-notes) {
 .email-design-target select:focus-visible,
 .email-design-collapse:focus-visible,
 .email-gradient-add-stop:focus-visible,
-.email-font-size-control input:focus-visible,
-.email-font-size-control button:focus-visible {
+.email-font-size-control input:focus-visible {
 	border-color: #087c83;
 	box-shadow: 0 0 0 3px #087c8320;
 	outline: 0;

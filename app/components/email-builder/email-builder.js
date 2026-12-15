@@ -1556,6 +1556,12 @@ export default function EmailBuilder() {
   }, [editorRevision, selectedStyleTargetName]);
 
   useEffect(() => {
+    if (!message) return undefined;
+    const timeout = window.setTimeout(() => setMessage(""), 8000);
+    return () => window.clearTimeout(timeout);
+  }, [message]);
+
+  useEffect(() => {
     let active = true;
     Promise.all([
       fetch("/api/email-builder/templates").then(requestJson),
@@ -1583,8 +1589,8 @@ export default function EmailBuilder() {
   }, [isHtmlMode]);
 
   useEffect(() => {
-    editor?.setEditable(Boolean(activeTemplateId || activeDraftId));
-  }, [editor, activeTemplateId, activeDraftId]);
+    editor?.setEditable(Boolean(activeDraftId));
+  }, [editor, activeDraftId]);
 
   useEffect(() => {
     if (!activeDraftId || !activeTitle.trim() || !rawHtml || rawHtml.length > emailMaximumSize) return undefined;
@@ -1888,19 +1894,17 @@ export default function EmailBuilder() {
     applySelectedDesign({ height: number });
   }
 
-  function applyFontSize() {
+  function applyFontSize(value) {
     if (!editor) return;
-    if (fontSizeInput.trim() === "") {
-      editor.chain().focus().setMark("textStyle", { fontSize: null }).removeEmptyTextStyle().run();
+    const trimmedValue = value.trim();
+    if (trimmedValue === "") {
+      editor.chain().setMark("textStyle", { fontSize: null }).removeEmptyTextStyle().run();
       setErrorMessage("");
       return;
     }
-    const size = Number(fontSizeInput);
-    if (!Number.isFinite(size) || size < 6 || size > 96) {
-      setErrorMessage("Font size must be between 6 and 96 pixels.");
-      return;
-    }
-    editor.chain().focus().setMark("textStyle", { fontSize: `${size}px` }).run();
+    const size = Number(trimmedValue);
+    if (!Number.isFinite(size) || size < 6 || size > 96) return;
+    editor.chain().setMark("textStyle", { fontSize: `${size}px` }).run();
     setErrorMessage("");
   }
 
@@ -2070,7 +2074,7 @@ export default function EmailBuilder() {
 
   const hasEmail = Boolean(activeTemplateId || activeDraftId);
   const selectedSection = editor ? findCurrentSection(editor) : null;
-  const canEditDesign = Boolean(editor && hasEmail && !isHtmlMode && selectedDesignTarget);
+  const canEditDesign = Boolean(editor && activeDraftId && !isHtmlMode && selectedDesignTarget);
   const canEditDimensions = canEditDesign && selectedDesignTarget.kind !== "button";
 
   return (
@@ -2083,7 +2087,7 @@ export default function EmailBuilder() {
       </header>
 
       {errorMessage && <div className="email-builder-alert" role="alert">{errorMessage}</div>}
-      {message && !errorMessage && <div className="email-builder-notice" role="status"><FiCheck aria-hidden="true" />{message}</div>}
+      {message && !errorMessage && <div key={message} className="email-builder-notice" role="status"><FiCheck aria-hidden="true" />{message}</div>}
 
       <div className="email-builder-layout">
         <aside className="email-library" aria-label="Email templates and workspace">
@@ -2187,7 +2191,10 @@ export default function EmailBuilder() {
           </div>
         </aside>
 
-        <section className="email-workbench" aria-label="Email editor">
+        <section
+          className={`email-workbench${activeDraftId ? "" : " is-template-preview"}`}
+          aria-label={activeDraftId ? "Email editor" : "Email template preview"}
+        >
           {!hasEmail ? (
             <div className="email-empty-canvas">
               <span className="email-empty-icon"><FiMail aria-hidden="true" /></span>
@@ -2204,13 +2211,17 @@ export default function EmailBuilder() {
               <div className="email-workbench-header">
                 <div className="email-workbench-title">
                   <span className="email-builder-eyebrow">{activeDraftId ? "WORKSPACE ITEM" : "TEMPLATE PREVIEW"}</span>
-                  <input
-                    className="email-title-input"
-                    value={activeTitle}
-                    maxLength={160}
-                    onChange={(event) => setActiveTitle(event.target.value)}
-                    aria-label="Email title"
-                  />
+                  {activeDraftId ? (
+                    <input
+                      className="email-title-input"
+                      value={activeTitle}
+                      maxLength={160}
+                      onChange={(event) => setActiveTitle(event.target.value)}
+                      aria-label="Email title"
+                    />
+                  ) : (
+                    <strong className="email-template-title">{activeTitle || "Untitled template"}</strong>
+                  )}
                 </div>
                 <div className="email-workbench-actions">
                   {activeDraftId ? (
@@ -2220,15 +2231,17 @@ export default function EmailBuilder() {
                       <FiCopy aria-hidden="true" /> Clone to workspace
                     </button>
                   )}
-                  <button type="button" className="email-secondary-button" onClick={copyHtml} disabled={!rawHtml.trim()}>
-                    <FiCopy aria-hidden="true" /> Copy HTML
-                  </button>
+                  {activeDraftId && (
+                    <button type="button" className="email-secondary-button" onClick={copyHtml} disabled={!rawHtml.trim()}>
+                      <FiCopy aria-hidden="true" /> Copy HTML
+                    </button>
+                  )}
                 </div>
               </div>
 
               {!activeDraftId && (
                 <div className="email-template-note">
-                  <FiAlertCircle aria-hidden="true" /> <b>This is a shared template!</b> Clone it to your workspace to save edits without modifying the shared template.
+                  <FiAlertCircle aria-hidden="true" /> <b>This is a shared template!</b> Clone it to your workspace to make changes.
                 </div>
               )}
 
@@ -2252,12 +2265,12 @@ export default function EmailBuilder() {
                   <option value="Trebuchet MS, sans-serif">Trebuchet MS</option>
                   <option value="Times New Roman, serif">Times New Roman</option>
                 </select>
-                <div className="email-font-size-control">
-                  <label htmlFor="email-font-size">Font size</label>
+                <div className="email-font-size-control" title="Font size">
                   <div>
                     <input
                       id="email-font-size"
                       aria-label="Font size in pixels"
+                      title="Font size"
                       type="number"
                       min="6"
                       max="96"
@@ -2265,18 +2278,26 @@ export default function EmailBuilder() {
                       value={fontSizeInput}
                       placeholder={fontSizeIsMixed ? "Mixed" : "16"}
                       disabled={!editor || !hasEmail || isHtmlMode}
-                      onChange={(event) => setFontSizeInput(event.target.value)}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setFontSizeInput(value);
+                        setFontSizeIsMixed(false);
+                        applyFontSize(value);
+                      }}
                       onKeyDown={(event) => {
                         if (event.key === "Enter") {
                           event.preventDefault();
-                          applyFontSize();
+                          applyFontSize(fontSizeInput);
+                        }
+                      }}
+                      onBlur={() => {
+                        const size = Number(fontSizeInput);
+                        if (fontSizeInput.trim() && (!Number.isFinite(size) || size < 6 || size > 96)) {
+                          setErrorMessage("Font size must be between 6 and 96 pixels.");
                         }
                       }}
                     />
                     <span>px</span>
-                    <button type="button" onClick={applyFontSize} disabled={!editor || !hasEmail || isHtmlMode} title="Apply font size">
-                      Apply
-                    </button>
                   </div>
                 </div>
                 <div className="email-toolbar-divider" />
@@ -2613,6 +2634,16 @@ export default function EmailBuilder() {
                   />
                 </section>
               </div>
+              {!activeDraftId && (
+                <section className="email-template-preview" aria-label="Email template preview">
+                  <iframe
+                    className="email-template-preview-frame"
+                    title="Email template preview"
+                    sandbox=""
+                    srcDoc={previewHtml || "<!doctype html><html><body></body></html>"}
+                  />
+                </section>
+              )}
             </>
           )}
         </section>

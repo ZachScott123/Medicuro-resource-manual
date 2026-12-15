@@ -862,10 +862,23 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                 >
                   <span className="guide-folder-card-icon"><FiGrid aria-hidden="true" /></span>
                   <span className="guide-folder-card-copy">
-                    <strong>View All Items</strong>
+                    <strong>View Resources</strong>
                     <small><b>{categoryGuides.length}</b> {categoryGuides.length === 1 ? "item" : "items"}</small>
                   </span>
                 </button>
+                {canUpload && selectedFolder !== linksFolder && (
+                  <button
+                    type="button"
+                    className="guide-folder-card guide-view-all-card"
+                    onClick={() => setSelectedFolder(linksFolder)}
+                  >
+                    <span className="guide-folder-card-icon"><FiLink aria-hidden="true" /></span>
+                    <span className="guide-folder-card-copy">
+                      <strong>View Links</strong>
+                      <small><b>{linkItems.length}</b> {linkItems.length === 1 ? "link" : "links"}</small>
+                    </span>
+                  </button>
+                )}
                 {populatedFolders.map((folder, index) => {
                   const folderCount = categoryGuides.filter((guide) => (guide.folder || "Uncategorized") === folder).length;
                   return (
@@ -917,7 +930,7 @@ export default function GuideManager({ initialGuides = [], canManage = true, can
                     <span className="guide-folder-card-icon"><FiMail aria-hidden="true" /></span>
                     <span className="guide-folder-card-copy">
                       <strong>Email Builder</strong>
-                      <small>Create and edit email templates</small>
+                      <small>Manage Email Templates</small>
                     </span>
                   </Link>
                 </div>
