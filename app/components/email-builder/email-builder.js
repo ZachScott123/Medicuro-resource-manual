@@ -281,6 +281,37 @@ function getEmailStyles(value) {
     .join("\n");
 }
 
+function makeResponsivePreviewHtml(value) {
+  const parsed = new DOMParser().parseFromString(value, "text/html");
+  const style = parsed.createElement("style");
+  style.textContent = `
+    html, body {
+      box-sizing: border-box !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      overflow-x: hidden !important;
+    }
+    body {
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+    }
+    table {
+      max-width: 100% !important;
+    }
+    td, th {
+      overflow-wrap: anywhere;
+    }
+    img, video {
+      height: auto !important;
+      max-width: 100% !important;
+    }
+  `;
+  parsed.head.append(style);
+  const doctype = parsed.doctype ? "<!doctype html>\n" : "";
+  return `${doctype}${parsed.documentElement.outerHTML}`;
+}
+
 function getSourceElementMap(documentNode) {
   return new Map(
     [...documentNode.querySelectorAll(`[${editorNodeIdAttribute}]`)]
@@ -774,7 +805,7 @@ export default function EmailBuilder() {
     }
   });
 
-  const previewHtml = useMemo(() => rawHtml, [rawHtml]);
+  const previewHtml = useMemo(() => makeResponsivePreviewHtml(rawHtml), [rawHtml]);
 
   useEffect(() => {
     let active = true;
