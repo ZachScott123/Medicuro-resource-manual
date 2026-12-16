@@ -1560,6 +1560,12 @@ export default function EmailBuilder() {
   const sourceBlockIdsRef = useRef(new Set());
   const ignoredEditorIdsRef = useRef(new Set());
   const saveSequence = useRef(0);
+  const copiedEmailTimeoutRef = useRef(null);
+  const [isEmailCopied, setIsEmailCopied] = useState(false);
+
+  useEffect(() => () => {
+    if (copiedEmailTimeoutRef.current) clearTimeout(copiedEmailTimeoutRef.current);
+  }, []);
 
   const editor = useEditor({
     extensions: editorExtensions,
@@ -2168,6 +2174,12 @@ export default function EmailBuilder() {
         setMessage("Email preview copied as plain text.");
       }
       setErrorMessage("");
+      setIsEmailCopied(true);
+      if (copiedEmailTimeoutRef.current) clearTimeout(copiedEmailTimeoutRef.current);
+      copiedEmailTimeoutRef.current = setTimeout(() => {
+        setIsEmailCopied(false);
+        copiedEmailTimeoutRef.current = null;
+      }, 2500);
     } catch (error) {
       setErrorMessage(error.message || "Unable to copy the email preview. Check your browser clipboard permissions.");
     }
@@ -2358,9 +2370,21 @@ export default function EmailBuilder() {
                       </button>
                     </>
                   ) : (
-                    <button type="button" className="email-primary-button" onClick={cloneToWorkspace} disabled={!rawHtml.trim()}>
-                      <FiCopy aria-hidden="true" /> Clone to workspace
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="email-secondary-button"
+                        onClick={copyPreviewEmail}
+                        disabled={!rawHtml.trim()}
+                        title="Copy the full email preview"
+                      >
+                        {isEmailCopied ? <FiCheck aria-hidden="true" /> : <FiCopy aria-hidden="true" />}
+                        {isEmailCopied ? "Copied" : "Copy email"}
+                      </button>
+                      <button type="button" className="email-primary-button" onClick={cloneToWorkspace} disabled={!rawHtml.trim()}>
+                        <FiCopy aria-hidden="true" /> Clone to workspace
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -2822,7 +2846,8 @@ export default function EmailBuilder() {
                         disabled={!rawHtml.trim()}
                         title="Copy the full email preview"
                       >
-                        <FiCopy aria-hidden="true" /> Copy email
+                        {isEmailCopied ? <FiCheck aria-hidden="true" /> : <FiCopy aria-hidden="true" />}
+                        {isEmailCopied ? "Copied" : "Copy email"}
                       </button>
                       <span className="email-preview-device">600 px</span>
                     </div>
