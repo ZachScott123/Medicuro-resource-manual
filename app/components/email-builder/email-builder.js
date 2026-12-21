@@ -16,10 +16,34 @@ import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { FiAlignCenter, FiAlignLeft, FiAlignRight, FiAlertCircle, FiArrowLeft, FiArrowRight, FiArrowDown, FiArrowUp, FiBold, FiCheck, FiCode, FiCopy, FiDownload, FiFileText, FiItalic, FiLink, FiList, FiMail, FiMessageSquare, FiMoreHorizontal, FiPlus, FiRotateCcw, FiRotateCw, FiTrash2, FiUnderline, FiUpload, FiX } from "react-icons/fi";
+import { FiAlignCenter, FiAlignLeft, FiAlignRight, FiAlertCircle, FiArrowLeft, FiArrowRight, FiArrowDown, FiArrowUp, FiBold, FiCheck, FiCode, FiCopy, FiDownload, FiFileText, FiImage, FiItalic, FiLink, FiList, FiMail, FiMessageSquare, FiMoreHorizontal, FiPlus, FiRotateCcw, FiRotateCw, FiTrash2, FiUnderline, FiUpload, FiX } from "react-icons/fi";
 
 const emailMaximumSize = 2 * 1024 * 1024;
 const defaultEmailBackground = "#ffffff";
+const newTemplateHtml = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>New Template</title></head>
+<body style="margin:0;padding:0;background-color:#f1f5f6;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f1f5f6">
+    <tbody><tr><td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background-color:#ffffff;border-collapse:collapse;">
+        <tbody>
+          <tr data-email-section="true"><td align="center" bgcolor="#0c91d2" style="padding:40px 24px;background-color:#0c91d2;color:#ffffff;">
+            <h1 style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:32px;line-height:1.25;color:#ffffff;">Your headline</h1>
+          </td></tr>
+          <tr data-email-section="true"><td style="padding:32px 28px;color:#18323a;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;">
+            <p style="margin:0 0 16px;">Write your email message here.</p>
+            <p style="margin:0;">Add images, buttons, columns, and more from the visual editor.</p>
+          </td></tr>
+          <tr data-email-section="true"><td align="center" bgcolor="#f1f5f6" style="padding:22px 20px;background-color:#f1f5f6;color:#71858a;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;">
+            <p style="margin:0;">Your footer details and links go here.</p>
+          </td></tr>
+        </tbody>
+      </table>
+    </td></tr></tbody>
+  </table>
+</body>
+</html>`;
 const editorNodeIdAttribute = "data-email-builder-node-id";
 const sectionCellOriginalStylesAttribute = "data-email-section-original-styles";
 const visualBlockSelector = "table, tr, p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, div[data-email-spacer], div[data-email-columns], div[data-email-column], div[data-email-container]";
@@ -317,6 +341,50 @@ const EmailLink = Link.extend({
             style: `background-image: ${attributes.emailButtonGradient}`
           }
           : {}
+      },
+      emailButtonPadding: {
+        default: null,
+        parseHTML: (element) => {
+          let stored = {};
+          try {
+            stored = JSON.parse(element.getAttribute("data-email-button-padding") || "{}");
+          } catch {
+            stored = {};
+          }
+          const padding = {};
+          for (const side of ["top", "right", "bottom", "left"]) {
+            const value = safePixelValue(stored[side] ?? element.style.getPropertyValue(`padding-${side}`), 120);
+            if (value !== null) padding[side] = value;
+          }
+          return Object.keys(padding).length ? padding : null;
+        },
+        renderHTML: (attributes) => {
+          const padding = attributes.emailButtonPadding;
+          if (!padding) return {};
+          const values = ["top", "right", "bottom", "left"].map((side) => (
+            safePixelValue(padding[side], 120) ?? (side === "top" || side === "bottom" ? 12 : 20)
+          ));
+          return {
+            "data-email-button-padding": JSON.stringify(padding),
+            style: `padding: ${values[0]}px ${values[1]}px ${values[2]}px ${values[3]}px`
+          };
+        }
+      },
+      emailButtonBorderRadius: {
+        default: null,
+        parseHTML: (element) => safePixelValue(
+          element.getAttribute("data-email-button-border-radius") || element.style.borderRadius,
+          100
+        ),
+        renderHTML: (attributes) => {
+          const radius = safePixelValue(attributes.emailButtonBorderRadius, 100);
+          return radius === null
+            ? {}
+            : {
+              "data-email-button-border-radius": String(radius),
+              style: `border-radius: ${radius}px`
+            };
+        }
       }
     };
   }
@@ -350,7 +418,7 @@ const EmailSpacer = Node.create({
 const EmailColumns = Node.create({
   name: "emailColumns",
   group: "block",
-  content: "emailColumn emailColumn",
+  content: "emailColumn+",
   isolating: true,
   parseHTML() {
     return [{ tag: "div[data-email-columns]" }];
@@ -497,7 +565,17 @@ const editorExtensions = [
   Highlight.configure({ multicolor: true }),
   Underline,
   EmailLink,
-  Image.configure({ inline: false, allowBase64: false }),
+  Image.configure({
+    inline: false,
+    allowBase64: false,
+    resize: {
+      enabled: true,
+      directions: ["left", "right"],
+      minWidth: 40,
+      minHeight: 30,
+      alwaysPreserveAspectRatio: true
+    }
+  }),
   TextAlign.configure({ types: ["heading", "paragraph"] }),
   BlockBackground,
   TextIndent,
@@ -935,6 +1013,13 @@ function styleEmailButtons(documentNode) {
   documentNode.body.querySelectorAll("a[data-email-button='true']").forEach((anchor) => {
     const color = safeHexColor(anchor.getAttribute("data-email-button-background"));
     const gradient = anchor.getAttribute("data-email-button-gradient");
+    let padding = null;
+    try {
+      padding = JSON.parse(anchor.getAttribute("data-email-button-padding") || "null");
+    } catch {
+      padding = null;
+    }
+    const borderRadius = safePixelValue(anchor.getAttribute("data-email-button-border-radius"), 100);
     const hasClassStyles = Boolean(anchor.className.trim());
     if (!hasClassStyles) {
       anchor.style.display = anchor.style.display || "inline-block";
@@ -943,6 +1028,13 @@ function styleEmailButtons(documentNode) {
       anchor.style.fontWeight = anchor.style.fontWeight || "700";
       anchor.style.textDecoration = anchor.style.textDecoration || "none";
     }
+    if (padding && typeof padding === "object") {
+      const values = ["top", "right", "bottom", "left"].map((side) => (
+        safePixelValue(padding[side], 120) ?? (side === "top" || side === "bottom" ? 12 : 20)
+      ));
+      anchor.style.padding = `${values[0]}px ${values[1]}px ${values[2]}px ${values[3]}px`;
+    }
+    if (borderRadius !== null) anchor.style.borderRadius = `${borderRadius}px`;
     if (color) anchor.style.backgroundColor = color;
     else if (!anchor.style.backgroundColor && !hasClassStyles) {
       anchor.style.backgroundColor = "#087c83";
@@ -974,7 +1066,8 @@ function serializeVisualSource(sourceDocument) {
 
   outputDocument.body.querySelectorAll("div[data-email-columns]").forEach((columns) => {
     const sourceColumns = [...columns.querySelectorAll(":scope > div[data-email-column]")];
-    if (sourceColumns.length !== 2) return;
+    if (!sourceColumns.length) return;
+    const columnWidth = `${(100 / sourceColumns.length).toFixed(2)}%`;
     const table = outputDocument.createElement("table");
     table.setAttribute("role", "presentation");
     table.setAttribute("width", "100%");
@@ -986,9 +1079,9 @@ function serializeVisualSource(sourceDocument) {
     const row = outputDocument.createElement("tr");
     sourceColumns.forEach((sourceColumn) => {
       const cell = outputDocument.createElement("td");
-      cell.setAttribute("width", "50%");
+      cell.setAttribute("width", columnWidth);
       cell.setAttribute("valign", "top");
-      cell.style.width = "50%";
+      cell.style.width = columnWidth;
       cell.style.padding = "0 8px";
       if (sourceColumn.hasAttribute("bgcolor")) cell.setAttribute("bgcolor", sourceColumn.getAttribute("bgcolor"));
       cell.style.cssText += `; ${sourceColumn.style.cssText}`;
@@ -1109,7 +1202,8 @@ function buildEmailHtml(content, backgroundColor, styles = "") {
 
   parsed.body.querySelectorAll("div[data-email-columns]").forEach((columns) => {
     const sourceColumns = [...columns.querySelectorAll(":scope > div[data-email-column]")];
-    if (sourceColumns.length !== 2) return;
+    if (!sourceColumns.length) return;
+    const columnWidth = `${(100 / sourceColumns.length).toFixed(2)}%`;
     const table = parsed.createElement("table");
     table.setAttribute("role", "presentation");
     table.setAttribute("width", "100%");
@@ -1121,9 +1215,9 @@ function buildEmailHtml(content, backgroundColor, styles = "") {
     const row = parsed.createElement("tr");
     sourceColumns.forEach((sourceColumn) => {
       const cell = parsed.createElement("td");
-      cell.setAttribute("width", "50%");
+      cell.setAttribute("width", columnWidth);
       cell.setAttribute("valign", "top");
-      cell.style.width = "50%";
+      cell.style.width = columnWidth;
       cell.style.padding = "0 8px";
       if (sourceColumn.hasAttribute("bgcolor")) cell.setAttribute("bgcolor", sourceColumn.getAttribute("bgcolor"));
       cell.style.cssText += `; ${sourceColumn.style.cssText}`;
@@ -1241,10 +1335,16 @@ function getTargetDesign(target) {
       backgroundGradient: target.attrs.emailButtonGradient || null,
       borderColor: null,
       borderWidth: null,
-      borderRadius: null,
+      borderRadius: target.attrs.emailButtonBorderRadius ?? 6,
       height: null,
       heightMode: "min",
-      padding: {}
+      padding: {
+        top: 12,
+        right: 20,
+        bottom: 12,
+        left: 20,
+        ...(target.attrs.emailButtonPadding || {})
+      }
     };
   }
   return target?.attrs.emailDesign || {
@@ -1478,10 +1578,29 @@ function insertEmailSection(editor, content) {
     selectionPosition = insertPosition + 3;
   } else {
     const table = schema.nodes.table.create(null, [row]);
-    const currentBlock = findCurrentTopLevelBlock(editor);
-    const insertPosition = currentBlock
-      ? currentBlock.start + currentBlock.node.nodeSize
-      : selection.to;
+    const $from = editor.state.selection.$from;
+    let layoutDepth = 0;
+    for (let depth = $from.depth; depth > 0; depth -= 1) {
+      if (["emailContainer", "emailColumn"].includes($from.node(depth).type.name)) {
+        layoutDepth = depth;
+        break;
+      }
+    }
+
+    let insertPosition;
+    if (layoutDepth) {
+      const layout = $from.node(layoutDepth);
+      const childIndex = $from.index(layoutDepth);
+      insertPosition = $from.before(layoutDepth) + 1;
+      for (let index = 0; index <= childIndex; index += 1) {
+        insertPosition += layout.child(index).nodeSize;
+      }
+    } else {
+      const currentBlock = findCurrentTopLevelBlock(editor);
+      insertPosition = currentBlock
+        ? currentBlock.start + currentBlock.node.nodeSize
+        : selection.to;
+    }
     transaction = transaction.insert(insertPosition, table);
     selectionPosition = insertPosition + 4;
   }
@@ -1493,7 +1612,7 @@ function insertEmailSection(editor, content) {
   editor.view.focus();
 }
 
-function createSectionContent(schema, type) {
+function createSectionContent(schema, type, columnCount = 2) {
   const paragraph = (text = "") => schema.nodes.paragraph.create(
     null,
     text ? schema.text(text) : null
@@ -1504,10 +1623,12 @@ function createSectionContent(schema, type) {
     case "spacer":
       return schema.nodes.emailSpacer.create({ height: 24 });
     case "columns":
-      return schema.nodes.emailColumns.create(null, [
-        schema.nodes.emailColumn.create(null, [paragraph("First column")]),
-        schema.nodes.emailColumn.create(null, [paragraph("Second column")])
-      ]);
+      return schema.nodes.emailColumns.create(
+        null,
+        Array.from({ length: Math.min(4, Math.max(2, columnCount)) }, (_, index) => (
+          schema.nodes.emailColumn.create(null, [paragraph(`Column ${index + 1}`)])
+        ))
+      );
     case "image":
     case "button":
       return paragraph();
@@ -1533,9 +1654,11 @@ export default function EmailBuilder() {
   const [message, setMessage] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
+  const [isCreatingDraft, setIsCreatingDraft] = useState(false);
   const [templateTitle, setTemplateTitle] = useState("");
   const [showSaveTemplateDialog, setShowSaveTemplateDialog] = useState(false);
   const [insertDialog, setInsertDialog] = useState(null);
+  const [structureDialog, setStructureDialog] = useState(null);
   const [insertLabel, setInsertLabel] = useState("");
   const [insertUrl, setInsertUrl] = useState("");
   const [isEditingExisting, setIsEditingExisting] = useState(false);
@@ -1859,6 +1982,30 @@ export default function EmailBuilder() {
     }
   }
 
+  async function createWorkspaceDraft() {
+    if (!editor || isCreatingDraft) return;
+    setErrorMessage("");
+    setIsCreatingDraft(true);
+    try {
+      const draft = await requestJson(await fetch("/api/email-builder/workspace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "New Template", html: newTemplateHtml })
+      }));
+      setDrafts((current) => [draft, ...current]);
+      setActiveTemplateId("");
+      setActiveDraftId(draft.id);
+      setActiveTitle(draft.title);
+      setSaveMessage("All changes saved");
+      loadHtmlIntoEditor(draft.html);
+      setMessage("A new workspace email is ready to edit.");
+    } catch (error) {
+      setErrorMessage(error.message || "Unable to create a new workspace email.");
+    } finally {
+      setIsCreatingDraft(false);
+    }
+  }
+
   async function confirmDelete() {
     if (!deleteTarget) return;
     setErrorMessage("");
@@ -1937,6 +2084,19 @@ export default function EmailBuilder() {
       if (Object.prototype.hasOwnProperty.call(patch, "backgroundGradient")) {
         linkPatch.emailButtonGradient = patch.backgroundGradient;
       }
+      if (Object.prototype.hasOwnProperty.call(patch, "borderRadius")) {
+        linkPatch.emailButtonBorderRadius = patch.borderRadius;
+      }
+      if (patch.padding) {
+        linkPatch.emailButtonPadding = {
+          top: 12,
+          right: 20,
+          bottom: 12,
+          left: 20,
+          ...(selectedDesignTarget.attrs.emailButtonPadding || {}),
+          ...patch.padding
+        };
+      }
       editor.chain().focus().extendMarkRange("link").updateAttributes("link", linkPatch).run();
       return;
     }
@@ -2000,6 +2160,14 @@ export default function EmailBuilder() {
     applySelectedDesign({ padding: nextPadding });
   }
 
+  function updateButtonPadding(side, value) {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0 || number > 120) return;
+    applySelectedDesign({
+      padding: { ...selectedDesign.padding, [side]: number }
+    });
+  }
+
   function updateHeight(value) {
     if (value === "") {
       applySelectedDesign({ height: null });
@@ -2043,6 +2211,13 @@ export default function EmailBuilder() {
 
   function insertSection(type) {
     if (!editor) return;
+    if (type === "rows" || type === "columns") {
+      setStructureDialog({
+        type,
+        count: type === "rows" ? 1 : 2
+      });
+      return;
+    }
     if (type === "container") {
       const paragraph = editor.state.schema.nodes.paragraph.create(
         null,
@@ -2073,6 +2248,28 @@ export default function EmailBuilder() {
     setInsertLabel(type === "image" ? "Describe the image" : type === "button" ? "Learn more" : "Link text");
     setIsEditingExisting(false);
     setInsertDialog(type);
+  }
+
+  function saveStructureDialog(event) {
+    event.preventDefault();
+    if (!editor || !structureDialog) return;
+    const count = Number(structureDialog.count);
+    const maximum = structureDialog.type === "rows" ? 10 : 4;
+    const minimum = structureDialog.type === "rows" ? 1 : 2;
+    if (!Number.isInteger(count) || count < minimum || count > maximum) {
+      setErrorMessage(`Choose between ${minimum} and ${maximum} ${structureDialog.type === "rows" ? "rows" : "columns"}.`);
+      return;
+    }
+
+    if (structureDialog.type === "rows") {
+      for (let index = 0; index < count; index += 1) {
+        insertEmailSection(editor, createSectionContent(editor.state.schema, "text"));
+      }
+    } else {
+      insertEmailSection(editor, createSectionContent(editor.state.schema, "columns", count));
+    }
+    setStructureDialog(null);
+    setErrorMessage("");
   }
 
   function saveInsertDialog(event) {
@@ -2204,7 +2401,7 @@ export default function EmailBuilder() {
   const hasEmail = Boolean(activeTemplateId || activeDraftId);
   const selectedSection = editor ? findCurrentSection(editor) : null;
   const canEditDesign = Boolean(editor && activeDraftId && !isHtmlMode && selectedDesignTarget);
-  const canEditDimensions = canEditDesign && selectedDesignTarget.kind !== "button";
+  const canEditDimensions = canEditDesign;
   const canEditBorder = canEditDesign && selectedDesignTarget.kind !== "button";
 
   return (
@@ -2212,7 +2409,7 @@ export default function EmailBuilder() {
       <header className="email-builder-heading">
         <div>
           <h1>Email Builder</h1>
-          <p>Start from a shared template, then make and save your own version.</p>
+          <p>Create a new email from scratch or start from a shared template.</p>
         </div>
       </header>
 
@@ -2290,7 +2487,18 @@ export default function EmailBuilder() {
               <div>
                 <h2>Workspace</h2>
               </div>
-              <span className="email-count">{drafts.length}</span>
+              <div className="email-workspace-heading-actions">
+                <span className="email-count">{drafts.length}</span>
+                <button
+                  type="button"
+                  className="email-secondary-button email-create-workspace-button"
+                  onClick={createWorkspaceDraft}
+                  disabled={!editor || isLoading || isCreatingDraft}
+                >
+                  <FiPlus aria-hidden="true" />
+                  {isCreatingDraft ? "Creating…" : "Create"}
+                </button>
+              </div>
             </div>
             {drafts.length === 0 ? (
               <p className="email-workspace-empty">Clone a template to create your first saved email.</p>
@@ -2328,8 +2536,8 @@ export default function EmailBuilder() {
           {!hasEmail ? (
             <div className="email-empty-canvas">
               <span className="email-empty-icon"><FiMail aria-hidden="true" /></span>
-              <h2>Choose a template to begin</h2>
-              <p>Select an editable template from the library, or upload your own HTML, EML, or text email.</p>
+              <h2>Start building an email</h2>
+              <p>Create a fresh email from the Workspace list, select an editable template, or upload your own HTML, EML, or text email.</p>
               {templates.length === 0 && !isLoading && (
                 <button type="button" className="email-primary-button" onClick={() => fileInputRef.current?.click()}>
                   <FiUpload aria-hidden="true" /> Upload your first template
@@ -2402,6 +2610,33 @@ export default function EmailBuilder() {
                   <ToolbarButton label="Redo" disabled={!editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()}><FiRotateCw /></ToolbarButton>
                 </div>
                 <div className="email-toolbar-divider" />
+                <select
+                  aria-label="Text style"
+                  className="email-toolbar-select email-block-style-select"
+                  value={editor?.isActive("heading", { level: 1 }) ? "h1"
+                    : editor?.isActive("heading", { level: 2 }) ? "h2"
+                      : editor?.isActive("heading", { level: 3 }) ? "h3"
+                        : editor?.isActive("heading", { level: 4 }) ? "h4"
+                          : editor?.isActive("heading", { level: 5 }) ? "h5"
+                            : editor?.isActive("heading", { level: 6 }) ? "h6"
+                              : "paragraph"}
+                  disabled={!editor || !hasEmail || isHtmlMode}
+                  onChange={(event) => {
+                    if (event.target.value === "paragraph") {
+                      editor?.chain().focus().setParagraph().run();
+                    } else {
+                      editor?.chain().focus().setHeading({ level: Number(event.target.value.slice(1)) }).run();
+                    }
+                  }}
+                >
+                  <option value="paragraph">Paragraph</option>
+                  <option value="h1">Heading 1</option>
+                  <option value="h2">Heading 2</option>
+                  <option value="h3">Heading 3</option>
+                  <option value="h4">Heading 4</option>
+                  <option value="h5">Heading 5</option>
+                  <option value="h6">Heading 6</option>
+                </select>
                 <select
                   aria-label="Font"
                   className="email-toolbar-select email-font-select"
@@ -2498,25 +2733,40 @@ export default function EmailBuilder() {
                     setIsNewSectionTarget(false);
                     setInsertDialog("link");
                   }}><FiLink /></ToolbarButton>
+                  <ToolbarButton label="Edit selected image" disabled={!editor?.isActive("image")} onClick={() => {
+                    const attributes = editor?.getAttributes("image");
+                    setInsertLabel(attributes?.alt || "");
+                    setInsertUrl(attributes?.src || "");
+                    setIsEditingExisting(true);
+                    newSectionTargetRef.current = false;
+                    setIsNewSectionTarget(false);
+                    setInsertDialog("image");
+                  }}><FiImage /></ToolbarButton>
                 </div>
                 <div className="email-toolbar-divider" />
                 <div className="email-toolbar-group email-section-controls">
-                  <label className="email-add-section-label" htmlFor="email-add-section">Add section</label>
-                  <select id="email-add-section" className="email-toolbar-select" defaultValue="" disabled={!editor || !hasEmail || isHtmlMode} onChange={(event) => {
+                  <label className="email-add-section-label" htmlFor="email-add-layout">Add layout</label>
+                  <select id="email-add-layout" className="email-toolbar-select" defaultValue="" disabled={!editor || !hasEmail || isHtmlMode} onChange={(event) => {
                     if (event.target.value) insertSection(event.target.value);
                     event.target.value = "";
                   }}>
                     <option value="" disabled>Choose…</option>
-                    <optgroup label="Email sections (table rows)">
+                    <option value="rows">Section rows…</option>
+                    <option value="columns">Columns…</option>
+                    <option value="container">Container</option>
+                  </select>
+                  <label className="email-add-section-label" htmlFor="email-add-content">Add content</label>
+                  <select id="email-add-content" className="email-toolbar-select" defaultValue="" disabled={!editor || !hasEmail || isHtmlMode} onChange={(event) => {
+                    if (event.target.value) insertSection(event.target.value);
+                    event.target.value = "";
+                  }}>
+                    <option value="" disabled>Choose…</option>
+                    <optgroup label="Content elements">
                       <option value="text">Text row</option>
                       <option value="image">Image row</option>
                       <option value="button">Button row</option>
                       <option value="divider">Divider row</option>
                       <option value="spacer">Spacer row</option>
-                      <option value="columns">Two-column row</option>
-                    </optgroup>
-                    <optgroup label="Separate layout element">
-                      <option value="container">Add container</option>
                     </optgroup>
                   </select>
                   <ToolbarButton label="Move section up" disabled={!editor || !hasEmail || isHtmlMode || !selectedSection || selectedSection.index === 0} onClick={() => moveCurrentSection(editor, -1)}><FiArrowUp /></ToolbarButton>
@@ -2731,38 +2981,78 @@ export default function EmailBuilder() {
                     </div>
 
                     <div className="email-design-group">
-                      <h3>Size & spacing</h3>
-                      <div className="email-dimension-row">
-                        <label>
-                          <span>Height</span>
-                          <div className="email-unit-input">
-                            <input
-                              aria-label="Selected element height in pixels"
-                              type="number"
-                              min="0"
-                              max="1600"
-                              value={selectedDesign.height ?? ""}
-                              placeholder="Auto"
-                              disabled={!canEditDimensions}
-                              onChange={(event) => updateHeight(event.target.value)}
-                            />
-                            <span>px</span>
+                      <h3>{selectedDesignTarget?.kind === "button" ? "Button size & spacing" : "Size & spacing"}</h3>
+                      {selectedDesignTarget?.kind === "button" ? (
+                        <div className="email-dimension-row email-button-dimension-row">
+                          {[
+                            ["top", "Vertical padding"],
+                            ["right", "Horizontal padding"]
+                          ].map(([side, label]) => (
+                            <label key={side}>
+                              <span>{label}</span>
+                              <div className="email-unit-input">
+                                <input
+                                  aria-label={`Button ${label.toLowerCase()} in pixels`}
+                                  type="number"
+                                  min="0"
+                                  max="120"
+                                  value={selectedDesign.padding?.[side] ?? ""}
+                                  disabled={!canEditDimensions}
+                                  onChange={(event) => updateButtonPadding(side, event.target.value)}
+                                />
+                                <span>px</span>
+                              </div>
+                            </label>
+                          ))}
+                          <label>
+                            <span>Corner radius</span>
+                            <div className="email-unit-input">
+                              <input
+                                aria-label="Button corner radius in pixels"
+                                type="number"
+                                min="0"
+                                max="100"
+                                value={selectedDesign.borderRadius ?? 6}
+                                disabled={!canEditDimensions}
+                                onChange={(event) => updateBorderDimension("borderRadius", event.target.value, 100)}
+                              />
+                              <span>px</span>
+                            </div>
+                          </label>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="email-dimension-row">
+                            <label>
+                              <span>Height</span>
+                              <div className="email-unit-input">
+                                <input
+                                  aria-label="Selected element height in pixels"
+                                  type="number"
+                                  min="0"
+                                  max="1600"
+                                  value={selectedDesign.height ?? ""}
+                                  placeholder="Auto"
+                                  disabled={!canEditDimensions}
+                                  onChange={(event) => updateHeight(event.target.value)}
+                                />
+                                <span>px</span>
+                              </div>
+                            </label>
+                            <label>
+                              <span>Height behavior</span>
+                              <select
+                                value={selectedDesign.heightMode || "min"}
+                                disabled={!canEditDimensions || selectedDesign.height === null}
+                                onChange={(event) => applySelectedDesign({ heightMode: event.target.value })}
+                              >
+                                <option value="min">Minimum</option>
+                                <option value="fixed">Fixed</option>
+                              </select>
+                            </label>
                           </div>
-                        </label>
-                        <label>
-                          <span>Height behavior</span>
-                          <select
-                            value={selectedDesign.heightMode || "min"}
-                            disabled={!canEditDimensions || selectedDesign.height === null}
-                            onChange={(event) => applySelectedDesign({ heightMode: event.target.value })}
-                          >
-                            <option value="min">Minimum</option>
-                            <option value="fixed">Fixed</option>
-                          </select>
-                        </label>
-                      </div>
-                      <div className="email-padding-grid" aria-label="Padding in pixels">
-                        {["top", "right", "bottom", "left"].map((side) => (
+                          <div className="email-padding-grid" aria-label="Padding in pixels">
+                            {["top", "right", "bottom", "left"].map((side) => (
                           <label key={side}>
                             <span>{side[0].toUpperCase() + side.slice(1)}</span>
                             <div className="email-unit-input">
@@ -2779,8 +3069,10 @@ export default function EmailBuilder() {
                               <span>px</span>
                             </div>
                           </label>
-                        ))}
-                      </div>
+                          ))}
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 )}
@@ -2922,19 +3214,58 @@ export default function EmailBuilder() {
         </div>
       )}
 
+      {structureDialog && (
+        <div className="email-dialog-backdrop" role="presentation">
+          <form className="email-dialog" role="dialog" aria-modal="true" aria-labelledby="email-structure-title" onSubmit={saveStructureDialog}>
+            <div className="email-dialog-heading">
+              <div>
+                <span className="email-builder-eyebrow">ADD LAYOUT</span>
+                <h2 id="email-structure-title">
+                  {structureDialog.type === "rows" ? "Add section rows" : "Choose the number of columns"}
+                </h2>
+              </div>
+              <button type="button" className="email-icon-button" onClick={() => setStructureDialog(null)} aria-label="Close dialog">
+                <FiX aria-hidden="true" />
+              </button>
+            </div>
+            <label>
+              <span>{structureDialog.type === "rows" ? "Number of rows (1–10)" : "Number of columns (2–4)"}</span>
+              <input
+                type="number"
+                required
+                min={structureDialog.type === "rows" ? 1 : 2}
+                max={structureDialog.type === "rows" ? 10 : 4}
+                step="1"
+                value={structureDialog.count}
+                onChange={(event) => setStructureDialog((current) => ({ ...current, count: event.target.value }))}
+                autoFocus
+              />
+            </label>
+            <div className="email-dialog-actions">
+              <button type="button" className="email-secondary-button" onClick={() => setStructureDialog(null)}>Cancel</button>
+              <button type="submit" className="email-primary-button"><FiPlus aria-hidden="true" /> Add layout</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {insertDialog && (
         <div className="email-dialog-backdrop" role="presentation">
           <form className="email-dialog" role="dialog" aria-modal="true" aria-labelledby="email-insert-title" onSubmit={saveInsertDialog}>
             <div className="email-dialog-heading">
               <div>
                 <span className="email-builder-eyebrow">ADD CONTENT</span>
-                <h2 id="email-insert-title">{insertDialog === "image" ? "Add an image" : insertDialog === "button" ? "Add a button" : "Add a link"}</h2>
+                <h2 id="email-insert-title">
+                  {insertDialog === "image"
+                    ? isEditingExisting ? "Edit image" : "Add an image"
+                    : insertDialog === "button" ? "Add a button" : "Add a link"}
+                </h2>
               </div>
               <button type="button" className="email-icon-button" onClick={closeInsertDialog} aria-label="Close dialog"><FiX aria-hidden="true" /></button>
             </div>
             <label>
               <span>{insertDialog === "image" ? "Image URL" : "Destination URL"}</span>
-              <input type="url" required value={insertUrl} onChange={(event) => setInsertUrl(event.target.value)} placeholder="https://example.com/…" />
+              <input type="text" inputMode="url" required value={insertUrl} onChange={(event) => setInsertUrl(event.target.value)} placeholder="https://example.com/…" />
             </label>
             <label>
               <span>{insertDialog === "image" ? "Alternative text" : insertDialog === "button" ? "Button label" : "Link text"}</span>
@@ -2942,7 +3273,7 @@ export default function EmailBuilder() {
             </label>
             <div className="email-dialog-actions">
               <button type="button" className="email-secondary-button" onClick={closeInsertDialog}>Cancel</button>
-              <button type="submit" className="email-primary-button"><FiPlus aria-hidden="true" /> Add</button>
+              <button type="submit" className="email-primary-button"><FiPlus aria-hidden="true" /> {isEditingExisting ? "Save changes" : "Add"}</button>
             </div>
           </form>
         </div>

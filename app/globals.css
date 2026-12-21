@@ -1853,6 +1853,7 @@ h3 {
 .privacy-icon {
 	background: transparent;
 	color: #1969b0;
+	opacity: 0;
 }
 
 .privacy-icon,
@@ -1878,6 +1879,7 @@ h3 {
 
 .privacy-panel h3,
 .section-heading h3 {
+	opacity: 0;
 	color: #176183;
 	font-size: clamp(1.75rem, 3vw, 2.5rem);
 	font-weight: 750;
@@ -1891,6 +1893,7 @@ h3 {
 	max-width: 650px;
 	letter-spacing: 0.3px;
 	font-family: "Outfit", sans-serif;
+	opacity: 0;
 }
 
 .home-section {
@@ -1936,6 +1939,7 @@ body:has(.home-page) .page-footer {
 
 .home-profile-intro {
 	max-width: 48rem;
+	opacity: 0;
 }
 
 .home-profile-intro .eyebrow {
@@ -1967,6 +1971,7 @@ body:has(.home-page) .page-footer {
 	margin-top: 2rem;
 	max-width: 44rem;
 	font-family: "Outfit", sans-serif;
+	opacity: 0;
 }
 
 .home-profile-grid {
@@ -4669,6 +4674,19 @@ body:has(.admin-notes) {
 	padding: 0 0.45rem;
 }
 
+.email-workspace-heading-actions {
+	align-items: center;
+	display: flex;
+	gap: 0.45rem;
+}
+
+.email-create-workspace-button {
+	font-size: 0.72rem;
+	min-height: 1.9rem;
+	padding: 0.35rem 0.6rem;
+	white-space: nowrap;
+}
+
 .email-upload-button {
 	align-items: center;
 	background: linear-gradient(120deg, #41bfb3 0%, #0c6fd2 100%);
@@ -5096,6 +5114,10 @@ body:has(.admin-notes) {
 	width: 7rem;
 }
 
+.email-block-style-select {
+	width: 7.6rem;
+}
+
 .email-size-select {
 	width: 5.2rem;
 }
@@ -5408,6 +5430,10 @@ body:has(.admin-notes) {
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.email-button-dimension-row {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .email-dimension-row > label,
 .email-padding-grid > label {
 	display: grid;
@@ -5605,6 +5631,14 @@ body:has(.admin-notes) {
 	display: grid;
 	gap: 1rem;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.email-visual-editor .tiptap .email-columns:has(> .email-column:nth-child(3)) {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.email-visual-editor .tiptap .email-columns:has(> .email-column:nth-child(4)) {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .email-visual-editor .tiptap .email-column {
@@ -5926,6 +5960,10 @@ body:has(.admin-notes) {
 
 	.email-add-section-label {
 		margin-left: 0;
+	}
+
+	.email-section-controls {
+		align-items: center;
 	}
 
 	.email-design-panel {
