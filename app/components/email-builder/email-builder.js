@@ -1578,8 +1578,78 @@ function EmailColorControl({
   onColorChange,
   onOpacityChange
 }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const controlRef = useRef(null);
+
+  useEffect(() => {
+    if (!compact || !isOpen) return undefined;
+
+    function handlePointerDown(event) {
+      if (!controlRef.current?.contains(event.target)) setIsOpen(false);
+    }
+
+    function handleKeyDown(event) {
+      if (event.key !== "Escape") return;
+      setIsOpen(false);
+      controlRef.current?.querySelector("button")?.focus();
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [compact, isOpen]);
+
+  if (compact) {
+    return (
+      <div ref={controlRef} className="email-color-opacity-control is-compact">
+        <button
+          type="button"
+          className="email-color-popup-trigger"
+          aria-label={`${label} color options`}
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          disabled={disabled}
+          onClick={() => setIsOpen((open) => !open)}
+        >
+          <span aria-hidden="true" style={{ backgroundColor: colorWithOpacity(color, opacity) || "#ffffff" }} />
+        </button>
+        {isOpen && (
+          <div className="email-color-popup" role="dialog" aria-label={`${label} settings`}>
+            <label className="email-color-popup-picker">
+              <span>Color</span>
+              <input
+                type="color"
+                aria-label={`${label} color`}
+                value={safeHexColor(color) || "#ffffff"}
+                disabled={disabled}
+                onChange={(event) => onColorChange(event.target.value)}
+              />
+            </label>
+            <label className="email-color-opacity">
+              <span>Opacity</span>
+              <input
+                type="range"
+                aria-label={`${label} opacity`}
+                min="0"
+                max="100"
+                step="1"
+                value={safeOpacityValue(opacity)}
+                disabled={disabled}
+                onChange={(event) => onOpacityChange(Number(event.target.value))}
+              />
+              <output>{safeOpacityValue(opacity)}%</output>
+            </label>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className={`email-color-opacity-control${compact ? " is-compact" : ""}`}>
+    <div className="email-color-opacity-control">
       <input
         type="color"
         aria-label={`${label} color`}
