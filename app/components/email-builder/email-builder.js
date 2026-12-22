@@ -46,8 +46,8 @@ const newTemplateHtml = `<!doctype html>
 </html>`;
 const editorNodeIdAttribute = "data-email-builder-node-id";
 const sectionCellOriginalStylesAttribute = "data-email-section-original-styles";
-const visualBlockSelector = "table, tr, p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, div[data-email-spacer], div[data-email-columns], div[data-email-column], div[data-email-container]";
-const sourceNodeTypes = [ "paragraph", "heading", "listItem", "blockquote", "horizontalRule", "image", "table", "tableRow", "tableCell", "tableHeader", "emailSpacer", "emailColumns", "emailColumn", "emailContainer" ];
+const visualBlockSelector = "table, tr, ul, ol, p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, div[data-email-spacer], div[data-email-columns], div[data-email-column], div[data-email-container]";
+const sourceNodeTypes = [ "paragraph", "heading", "bulletList", "orderedList", "listItem", "blockquote", "horizontalRule", "image", "table", "tableRow", "tableCell", "tableHeader", "emailSpacer", "emailColumns", "emailColumn", "emailContainer" ];
 let nextEditorNodeId = 0;
 
 function createEditorNodeId() {
@@ -57,10 +57,42 @@ function createEditorNodeId() {
 
 function safeHexColor(value) {
   if (typeof value !== "string") return null;
-  if (/^#[0-9a-f]{6}$/i.test(value)) return value;
-  const rgb = value.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);
+  const hex = value.match(/^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/i);
+  if (hex) return `#${hex[1]}`;
+  const shortHex = value.match(/^#([0-9a-f]{3})$/i);
+  if (shortHex) return `#${shortHex[1].split("").map((part) => `${part}${part}`).join("")}`;
+  const rgb = value.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(?:\d+(?:\.\d+)?%?))?\s*\)$/i);
   if (!rgb) return null;
-  return `#${rgb.slice(1).map((part) => Math.min(255, Number(part)).toString(16).padStart(2, "0")).join("")}`;
+  return `#${rgb.slice(1, 4).map((part) => Math.min(255, Number(part)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function colorOpacity(value) {
+  if (typeof value !== "string") return 100;
+  const hex = value.match(/^#[0-9a-f]{6}([0-9a-f]{2})$/i);
+  if (hex) return Math.round((Number.parseInt(hex[1], 16) / 255) * 100);
+  const rgba = value.match(/^rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(0|1|0?\.\d+|100%|\d+(?:\.\d+)?%)\s*\)$/i);
+  if (!rgba) return 100;
+  const alpha = rgba[1].endsWith("%")
+    ? Number.parseFloat(rgba[1]) / 100
+    : Number.parseFloat(rgba[1]);
+  return Math.round(Math.min(1, Math.max(0, alpha)) * 100);
+}
+
+function safeOpacityValue(value, fallback = 100) {
+  if (value === null || value === undefined || value === "") return fallback;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 100 ? parsed : fallback;
+}
+
+function colorWithOpacity(value, opacity = 100) {
+  const hex = safeHexColor(value);
+  if (!hex) return null;
+  const safeOpacity = safeOpacityValue(opacity);
+  if (safeOpacity === 100) return hex;
+  const channels = hex.slice(1).match(/.{2}/g).map((part) => Number.parseInt(part, 16));
+  
+  const alpha = safeOpacity / 100;
+  return `rgba(${channels[0]}, ${channels[1]}, ${channels[2]}, ${alpha})`;
 }
 
 function safePixelValue(value, maximum = 1600) {
@@ -68,32 +100,72 @@ function safePixelValue(value, maximum = 1600) {
   return Number.isFinite(parsed) && parsed >= 0 && parsed <= maximum ? Math.round(parsed) : null;
 }
 
+function splitCssList(value) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  
+  for (let index = 0; index < value.length; index += 1) {
+    if (value[index] === "(") depth += 1;
+    else if (value[index] === ")") depth -= 1;
+    else if (value[index] === "," && depth === 0) {
+      parts.push(value.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  parts.push(value.slice(start).trim());
+  
+  return parts;
+}
+
 function isSafeGradient(value) {
-  return typeof value === "string" &&
-    /^linear-gradient\(\s*(?:\d{1,3}(?:\.\d+)?deg|to\s+(?:top|right|bottom|left)(?:\s+(?:top|right|bottom|left))?)\s*,\s*(?:#[\da-f]{3,8}\s*(?:\d+(?:\.\d+)?%)?\s*,\s*)+#[\da-f]{3,8}\s*(?:\d+(?:\.\d+)?%)?\s*\)$/i.test(value);
+  if (typeof value !== "string") return false;
+  const match = value.match(/^linear-gradient\(\s*(?:\d{1,3}(?:\.\d+)?deg|to\s+(?:top|right|bottom|left)(?:\s+(?:top|right|bottom|left))?)\s*,\s*(.+)\)$/i);
+  if (!match) return false;
+  const stops = splitCssList(match[1]);
+  if (stops.length < 2 || stops.length > 5) return false;
+  
+  return stops.every((stop) => {
+    const color = stop.match(/^(#[\da-f]{3,8}|rgba?\([^)]*\))(?:\s+\d+(?:\.\d+)?%)?$/i)?.[1];
+    return Boolean(color && safeHexColor(color));
+  });
 }
 
 function parseEmailDesign(element) {
   const designAttributes = [
     "data-email-design",
     "data-email-background",
+    "data-email-background-opacity",
     "data-email-background-gradient",
     "data-email-border-color",
+    "data-email-border-opacity",
     "data-email-border-width",
     "data-email-border-radius",
     "data-email-height",
+    "data-email-divider-color",
+    "data-email-divider-opacity",
+    "data-email-divider-width",
     "data-email-padding-top",
     "data-email-padding-right",
     "data-email-padding-bottom",
-    "data-email-padding-left"
+    "data-email-padding-left",
+    "data-email-margin-top",
+    "data-email-margin-right",
+    "data-email-margin-bottom",
+    "data-email-margin-left"
   ];
   const hasInlineDesign = [
     "background-color",
     "background-image",
     "border",
     "border-radius",
+    "border-top",
     "height",
     "min-height",
+    "margin-top",
+    "margin-right",
+    "margin-bottom",
+    "margin-left",
     "padding-top",
     "padding-right",
     "padding-bottom",
@@ -111,11 +183,18 @@ function parseEmailDesign(element) {
   }
 
   const padding = {};
+  const margin = {};
   for (const side of ["top", "right", "bottom", "left"]) {
     const dataValue = element.getAttribute(`data-email-padding-${side}`);
     const styleValue = element.style.getPropertyValue(`padding-${side}`);
     const value = safePixelValue(stored.padding?.[side] ?? dataValue ?? styleValue);
     if (value !== null) padding[side] = value;
+    const marginValue = safePixelValue(
+      stored.margin?.[side] ??
+      element.getAttribute(`data-email-margin-${side}`) ??
+      element.style.getPropertyValue(`margin-${side}`)
+    );
+    if (marginValue !== null) margin[side] = marginValue;
   }
 
   const height = safePixelValue(
@@ -126,6 +205,12 @@ function parseEmailDesign(element) {
     element.getAttribute("data-email-background") ||
     element.style.backgroundColor
   );
+  const backgroundOpacity = safeOpacityValue(
+    stored.backgroundOpacity ??
+    element.getAttribute("data-email-background-opacity") ??
+    (backgroundColor ? colorOpacity(element.style.backgroundColor) : null),
+    backgroundColor ? 100 : null
+  );
   const gradientValue = stored.backgroundGradient ||
     element.getAttribute("data-email-background-gradient") ||
     element.style.backgroundImage;
@@ -135,6 +220,12 @@ function parseEmailDesign(element) {
     element.getAttribute("data-email-border-color") ||
     element.style.borderColor
   );
+  const borderOpacity = safeOpacityValue(
+    stored.borderOpacity ??
+    element.getAttribute("data-email-border-opacity") ??
+    (borderColor ? colorOpacity(element.style.borderColor) : null),
+    borderColor ? 100 : null
+  );
   const borderWidth = safePixelValue(
     stored.borderWidth ?? element.getAttribute("data-email-border-width") ?? element.style.borderWidth,
     20
@@ -143,12 +234,29 @@ function parseEmailDesign(element) {
     stored.borderRadius ?? element.getAttribute("data-email-border-radius") ?? element.style.borderRadius,
     100
   );
+  const dividerColor = safeHexColor(
+    stored.dividerColor ??
+    element.getAttribute("data-email-divider-color") ??
+    element.style.borderTopColor
+  );
+  const dividerOpacity = safeOpacityValue(
+    stored.dividerOpacity ??
+    element.getAttribute("data-email-divider-opacity") ??
+    (dividerColor ? colorOpacity(element.style.borderTopColor) : null),
+    dividerColor ? 100 : null
+  );
+  const dividerWidth = safePixelValue(
+    stored.dividerWidth ??
+    element.getAttribute("data-email-divider-width") ??
+    (element.tagName === "HR" ? element.style.width : null),
+    100
+  );
   const heightMode = stored.heightMode === "fixed" ||
     element.getAttribute("data-email-height-mode") === "fixed"
     ? "fixed"
     : "min";
 
-  return { backgroundColor, backgroundGradient, borderColor, borderWidth, borderRadius, height, heightMode, padding };
+  return { backgroundColor, backgroundOpacity, backgroundGradient, borderColor, borderOpacity, borderWidth, borderRadius, dividerColor, dividerOpacity, dividerWidth, height, heightMode, margin, padding };
 }
 
 function getSectionCellOriginalStyles(cell) {
@@ -199,42 +307,68 @@ function renderEmailDesign(design) {
 
   const safeDesign = {
     backgroundColor: safeHexColor(design?.backgroundColor),
+    backgroundOpacity: safeOpacityValue(design?.backgroundOpacity, null),
     backgroundGradient: isSafeGradient(design?.backgroundGradient) ? design.backgroundGradient : null,
     borderColor: safeHexColor(design?.borderColor),
+    borderOpacity: safeOpacityValue(design?.borderOpacity, null),
     borderWidth: safePixelValue(design?.borderWidth, 20),
     borderRadius: safePixelValue(design?.borderRadius, 100),
+    dividerColor: safeHexColor(design?.dividerColor),
+    dividerOpacity: safeOpacityValue(design?.dividerOpacity, null),
+    dividerWidth: safePixelValue(design?.dividerWidth, 100),
     height: safePixelValue(design?.height),
     heightMode: design?.heightMode === "fixed" ? "fixed" : "min",
+    margin: {},
     padding: {}
   };
   for (const side of ["top", "right", "bottom", "left"]) {
     const value = safePixelValue(design?.padding?.[side]);
     if (value !== null) safeDesign.padding[side] = value;
+    const margin = safePixelValue(design?.margin?.[side]);
+    if (margin !== null) safeDesign.margin[side] = margin;
   }
 
   const style = [];
-  if (safeDesign.backgroundColor) style.push(`background-color: ${safeDesign.backgroundColor}`);
+  if (safeDesign.backgroundColor) {
+    style.push(`background-color: ${colorWithOpacity(safeDesign.backgroundColor, safeDesign.backgroundOpacity ?? 100)}`);
+  }
   if (safeDesign.backgroundGradient) style.push(`background-image: ${safeDesign.backgroundGradient}`);
   if (safeDesign.borderColor && safeDesign.borderWidth > 0) {
-    style.push(`border: ${safeDesign.borderWidth}px solid ${safeDesign.borderColor}`);
+    style.push(`border: ${safeDesign.borderWidth}px solid ${colorWithOpacity(safeDesign.borderColor, safeDesign.borderOpacity ?? 100)}`);
   }
   if (safeDesign.borderRadius !== null) style.push(`border-radius: ${safeDesign.borderRadius}px`);
+  if (safeDesign.dividerColor && safeDesign.dividerWidth !== null) {
+    style.push("border: 0", `border-top: 1px solid ${colorWithOpacity(safeDesign.dividerColor, safeDesign.dividerOpacity ?? 100)}`, `width: ${safeDesign.dividerWidth}%`);
+  }
   if (safeDesign.height !== null) {
     style.push(`${safeDesign.heightMode === "fixed" ? "height" : "min-height"}: ${safeDesign.height}px`);
   }
   for (const side of ["top", "right", "bottom", "left"]) {
     const value = safeDesign.padding[side];
     if (value !== undefined) style.push(`padding-${side}: ${value}px`);
+    const margin = safeDesign.margin[side];
+    if (margin !== undefined) style.push(`margin-${side}: ${margin}px`);
   }
 
   const attributes = {
     "data-email-design": JSON.stringify(safeDesign)
   };
   if (safeDesign.backgroundColor) attributes["data-email-background"] = safeDesign.backgroundColor;
+  if (safeDesign.backgroundColor && safeDesign.backgroundOpacity !== null) {
+    attributes["data-email-background-opacity"] = String(safeDesign.backgroundOpacity);
+  }
   if (safeDesign.backgroundGradient) attributes["data-email-background-gradient"] = safeDesign.backgroundGradient;
   if (safeDesign.borderColor) attributes["data-email-border-color"] = safeDesign.borderColor;
+  if (safeDesign.borderColor && safeDesign.borderOpacity !== null) {
+    attributes["data-email-border-opacity"] = String(safeDesign.borderOpacity);
+  }
   if (safeDesign.borderWidth !== null) attributes["data-email-border-width"] = String(safeDesign.borderWidth);
   if (safeDesign.borderRadius !== null) attributes["data-email-border-radius"] = String(safeDesign.borderRadius);
+  if (safeDesign.dividerColor) attributes["data-email-divider-color"] = safeDesign.dividerColor;
+  if (safeDesign.dividerColor && safeDesign.dividerOpacity !== null) {
+    attributes["data-email-divider-opacity"] = String(safeDesign.dividerOpacity);
+  }
+  if (safeDesign.dividerWidth !== null) attributes["data-email-divider-width"] = String(safeDesign.dividerWidth);
   if (safeDesign.height !== null) {
     attributes["data-email-height"] = String(safeDesign.height);
     attributes["data-email-height-mode"] = safeDesign.heightMode;
@@ -242,6 +376,8 @@ function renderEmailDesign(design) {
   for (const side of ["top", "right", "bottom", "left"]) {
     const value = safeDesign.padding[side];
     if (value !== undefined) attributes[`data-email-padding-${side}`] = String(value);
+    const margin = safeDesign.margin[side];
+    if (margin !== undefined) attributes[`data-email-margin-${side}`] = String(margin);
   }
   if (style.length) attributes.style = style.join("; ");
   return attributes;
@@ -267,7 +403,7 @@ const BlockBackground = Extension.create({
   name: "blockBackground",
   addGlobalAttributes() {
     return [{
-      types: ["paragraph", "heading", "blockquote", "tableRow", "tableCell", "tableHeader", "emailColumns", "emailColumn", "emailContainer"],
+      types: ["paragraph", "heading", "blockquote", "horizontalRule", "tableRow", "tableCell", "tableHeader", "emailColumns", "emailColumn", "emailContainer"],
       attributes: {
         emailDesign: {
           default: null,
@@ -325,7 +461,24 @@ const EmailLink = Link.extend({
         renderHTML: (attributes) => attributes.emailButtonBackground
           ? {
             "data-email-button-background": attributes.emailButtonBackground,
-            style: `background-color: ${attributes.emailButtonBackground}`
+            style: `background-color: ${colorWithOpacity(
+              attributes.emailButtonBackground,
+              attributes.emailButtonBackgroundOpacity
+            )}`
+          }
+          : {}
+      },
+      emailButtonBackgroundOpacity: {
+        default: 100,
+        parseHTML: (element) => safeOpacityValue(
+          element.getAttribute("data-email-button-background-opacity"),
+          colorOpacity(element.style.backgroundColor)
+        ),
+        renderHTML: (attributes) => attributes.emailButtonBackground
+          ? {
+            "data-email-button-background-opacity": String(
+              safeOpacityValue(attributes.emailButtonBackgroundOpacity)
+            )
           }
           : {}
       },
@@ -668,10 +821,16 @@ function getSourceElementMap(documentNode) {
   );
 }
 
+function getVisualBlocks(root) {
+  return [...root.querySelectorAll(visualBlockSelector)].filter((element) => (
+    element.matches("ul, ol") || !element.closest("ul, ol")
+  ));
+}
+
 function getVisualBlockIds(value) {
   const parsed = new DOMParser().parseFromString(value, "text/html");
   return new Set(
-    [...parsed.body.querySelectorAll(visualBlockSelector)]
+    getVisualBlocks(parsed.body)
       .map((element) => element.getAttribute(editorNodeIdAttribute))
       .filter(Boolean)
   );
@@ -688,7 +847,7 @@ function prepareVisualSource(value) {
     ));
 
   sourceDocument.body.querySelectorAll(
-    "table, tr, p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, span, div[data-email-spacer], div[data-email-columns], div[data-email-column], div[data-email-container]"
+    "table, tr, ul, ol, p, h1, h2, h3, h4, h5, h6, li, blockquote, hr, img, span, div[data-email-spacer], div[data-email-columns], div[data-email-column], div[data-email-container]"
   ).forEach((element) => {
     element.setAttribute(editorNodeIdAttribute, createEditorNodeId());
   });
@@ -721,16 +880,22 @@ function mergeEditorAttributes(sourceElement, editorElement) {
     ["background-color", "data-email-background"],
     ["background-image", "data-email-background-gradient"],
     ["border", "data-email-border-width"],
+    ["border-top-color", "data-email-divider-color"],
     ["border-radius", "data-email-border-radius"],
     ["height", "data-email-height"],
     ["min-height", "data-email-height"],
+    ["margin-top", "data-email-margin-top"],
+    ["margin-right", "data-email-margin-right"],
+    ["margin-bottom", "data-email-margin-bottom"],
+    ["margin-left", "data-email-margin-left"],
+    ["width", "data-email-divider-width"],
     ["padding-top", "data-email-padding-top"],
     ["padding-right", "data-email-padding-right"],
     ["padding-bottom", "data-email-padding-bottom"],
     ["padding-left", "data-email-padding-left"]
   ];
 
-  for (const property of ["text-align", "margin-left"]) {
+  for (const property of ["text-align", "margin-left", "margin-top", "margin-right", "margin-bottom"]) {
     const value = editorElement.style.getPropertyValue(property);
     if (value) sourceElement.style.setProperty(property, value);
     else if (property === "margin-left" && hadIndent) sourceElement.style.removeProperty(property);
@@ -749,12 +914,21 @@ function mergeEditorAttributes(sourceElement, editorElement) {
     "data-email-indent",
     "data-email-design",
     "data-email-background",
+    "data-email-background-opacity",
     "data-email-background-gradient",
     "data-email-border-color",
+    "data-email-border-opacity",
     "data-email-border-width",
     "data-email-border-radius",
     "data-email-height",
     "data-email-height-mode",
+    "data-email-divider-color",
+    "data-email-divider-opacity",
+    "data-email-divider-width",
+    "data-email-margin-top",
+    "data-email-margin-right",
+    "data-email-margin-bottom",
+    "data-email-margin-left",
     "data-email-padding-top",
     "data-email-padding-right",
     "data-email-padding-bottom",
@@ -774,16 +948,38 @@ function mergeEditorAttributes(sourceElement, editorElement) {
 function syncSectionStylesToCells(sourceRow, previousDesign) {
   const emptyDesign = {
     backgroundColor: null,
+    backgroundOpacity: null,
     backgroundGradient: null,
     borderColor: null,
+    borderOpacity: null,
     borderWidth: null,
     borderRadius: null,
+    dividerColor: null,
+    dividerOpacity: null,
+    dividerWidth: null,
     height: null,
     heightMode: "min",
+    margin: {},
     padding: {}
   };
   const nextDesign = parseEmailDesign(sourceRow) || emptyDesign;
   previousDesign = previousDesign || emptyDesign;
+  const sectionTable = sourceRow.closest("table");
+  if (sectionTable) {
+    const tableOriginalStyles = getSectionCellOriginalStyles(sectionTable);
+    if (safePixelValue(nextDesign.borderRadius, 100) > 0) {
+      captureSectionCellStyle(sectionTable, tableOriginalStyles, "border-collapse");
+      captureSectionCellStyle(sectionTable, tableOriginalStyles, "border-spacing");
+      sectionTable.style.setProperty("border-collapse", "separate");
+      sectionTable.style.setProperty("border-spacing", "0");
+    } else if (safePixelValue(previousDesign.borderRadius, 100) > 0) {
+      restoreSectionCellStyle(sectionTable, tableOriginalStyles, "border-collapse");
+      restoreSectionCellStyle(sectionTable, tableOriginalStyles, "border-spacing");
+    }
+    if (Object.keys(tableOriginalStyles).length) {
+      sectionTable.setAttribute(sectionCellOriginalStylesAttribute, JSON.stringify(tableOriginalStyles));
+    }
+  }
   const cells = sourceRow.querySelectorAll(":scope > td, :scope > th");
   cells.forEach((cell) => {
     const originalStyles = getSectionCellOriginalStyles(cell);
@@ -791,7 +987,10 @@ function syncSectionStylesToCells(sourceRow, previousDesign) {
       captureSectionCellStyle(cell, originalStyles, "background-color");
       captureSectionCellAttribute(cell, originalStyles, "bgcolor");
       cell.setAttribute("bgcolor", nextDesign.backgroundColor);
-      cell.style.backgroundColor = nextDesign.backgroundColor;
+      cell.style.backgroundColor = colorWithOpacity(
+        nextDesign.backgroundColor,
+        nextDesign.backgroundOpacity ?? 100
+      );
     } else if (
       previousDesign.backgroundColor &&
       !restoreSectionCellStyle(cell, originalStyles, "background-color") &&
@@ -817,7 +1016,13 @@ function syncSectionStylesToCells(sourceRow, previousDesign) {
 
     if (nextDesign.borderColor && nextDesign.borderWidth > 0) {
       captureSectionCellStyle(cell, originalStyles, "border");
-      cell.style.setProperty("border", `${nextDesign.borderWidth}px solid ${nextDesign.borderColor}`);
+      cell.style.setProperty(
+        "border",
+        `${nextDesign.borderWidth}px solid ${colorWithOpacity(
+          nextDesign.borderColor,
+          nextDesign.borderOpacity ?? 100
+        )}`
+      );
     } else if (
       previousDesign.borderColor &&
       previousDesign.borderWidth > 0
@@ -828,8 +1033,11 @@ function syncSectionStylesToCells(sourceRow, previousDesign) {
     if (nextDesign.borderRadius !== null) {
       captureSectionCellStyle(cell, originalStyles, "border-radius");
       cell.style.setProperty("border-radius", `${nextDesign.borderRadius}px`);
+      captureSectionCellStyle(cell, originalStyles, "overflow");
+      cell.style.setProperty("overflow", "hidden");
     } else if (previousDesign.borderRadius !== null) {
       restoreSectionCellStyle(cell, originalStyles, "border-radius");
+      restoreSectionCellStyle(cell, originalStyles, "overflow");
     }
 
     if (nextDesign.height !== null) {
@@ -1012,6 +1220,10 @@ function reorderSourceSiblings(sourceDocument, visualBlocks) {
 function styleEmailButtons(documentNode) {
   documentNode.body.querySelectorAll("a[data-email-button='true']").forEach((anchor) => {
     const color = safeHexColor(anchor.getAttribute("data-email-button-background"));
+    const opacity = safeOpacityValue(
+      anchor.getAttribute("data-email-button-background-opacity"),
+      colorOpacity(anchor.style.backgroundColor)
+    );
     const gradient = anchor.getAttribute("data-email-button-gradient");
     let padding = null;
     try {
@@ -1035,7 +1247,7 @@ function styleEmailButtons(documentNode) {
       anchor.style.padding = `${values[0]}px ${values[1]}px ${values[2]}px ${values[3]}px`;
     }
     if (borderRadius !== null) anchor.style.borderRadius = `${borderRadius}px`;
-    if (color) anchor.style.backgroundColor = color;
+    if (color) anchor.style.backgroundColor = colorWithOpacity(color, opacity);
     else if (!anchor.style.backgroundColor && !hasClassStyles) {
       anchor.style.backgroundColor = "#087c83";
     }
@@ -1101,23 +1313,69 @@ function serializeVisualSource(sourceDocument) {
 
 function mergeVisualChanges(sourceDocument, editorHtml, sourceBlockIds, ignoredEditorIds) {
   const editorDocument = new DOMParser().parseFromString(editorHtml, "text/html");
-  const visualBlocks = [...editorDocument.body.querySelectorAll(visualBlockSelector)];
+  const visualBlocks = getVisualBlocks(editorDocument.body);
   const visualIds = new Set(
     visualBlocks.map((element) => element.getAttribute(editorNodeIdAttribute)).filter(Boolean)
   );
+  visualBlocks.filter((element) => element.matches("ul, ol")).forEach((list) => {
+    list.querySelectorAll(`[${editorNodeIdAttribute}]`).forEach((element) => {
+      visualIds.add(element.getAttribute(editorNodeIdAttribute));
+    });
+  });
   let sourceMap = getSourceElementMap(sourceDocument);
 
   for (const id of sourceBlockIds) {
-    if (!visualIds.has(id)) {
-      sourceMap.get(id)?.remove();
-    }
+    const sourceElement = sourceMap.get(id);
+    if (visualIds.has(id)) continue;
+    const hasVisibleListContent = sourceElement?.matches("ul, ol") &&
+      [...sourceElement.querySelectorAll(`[${editorNodeIdAttribute}]`)]
+        .some((element) => visualIds.has(element.getAttribute(editorNodeIdAttribute)));
+    if (!hasVisibleListContent) sourceElement?.remove();
   }
 
+  const handledVisualIds = new Set();
   visualBlocks.forEach((editorElement, index) => {
     const id = editorElement.getAttribute(editorNodeIdAttribute);
-    if (!id) return;
+    if (!id || handledVisualIds.has(id)) return;
 
     const sourceElement = sourceMap.get(id);
+    if (editorElement.matches("ul, ol") && !sourceElement) {
+      const sourceChildren = [...editorElement.querySelectorAll(`[${editorNodeIdAttribute}]`)]
+        .map((element) => sourceMap.get(element.getAttribute(editorNodeIdAttribute)))
+        .filter((element) => element?.parentNode);
+      const firstSourceChild = sourceChildren[0];
+      if (firstSourceChild) {
+        const sourceList = firstSourceChild.closest("ul, ol");
+        const replacementTarget = sourceList || firstSourceChild;
+        const imported = sourceDocument.importNode(editorElement, true);
+        replacementTarget.replaceWith(imported);
+        sourceChildren.forEach((child) => {
+          if (child !== replacementTarget && child.isConnected) child.remove();
+        });
+        sourceMap = getSourceElementMap(sourceDocument);
+        return;
+      }
+    }
+
+    if (sourceElement && !editorElement.matches("ul, ol")) {
+      const sourceList = sourceElement.closest("ul, ol");
+      if (sourceList) {
+        const convertedBlocks = visualBlocks.filter((candidate) => {
+          const candidateId = candidate.getAttribute(editorNodeIdAttribute);
+          const mapped = sourceMap.get(candidateId);
+          return mapped && sourceList.contains(mapped);
+        });
+        const fragment = sourceDocument.createDocumentFragment();
+        convertedBlocks.forEach((candidate) => {
+          fragment.append(sourceDocument.importNode(candidate, true));
+          handledVisualIds.add(candidate.getAttribute(editorNodeIdAttribute));
+        });
+        sourceList.replaceWith(fragment);
+        sourceMap = getSourceElementMap(sourceDocument);
+        return;
+      }
+    }
+
     if (sourceElement) {
       updateSourceBlock(sourceDocument, sourceElement, editorElement);
       sourceMap = getSourceElementMap(sourceDocument);
@@ -1145,18 +1403,42 @@ function mergeVisualChanges(sourceDocument, editorHtml, sourceBlockIds, ignoredE
   return serializeVisualSource(sourceDocument);
 }
 
-function applyEmailBackgroundToDocument(documentNode, color) {
-  documentNode.body.style.backgroundColor = color;
+function getEmailBackgroundSettings(value) {
+  const parsed = new DOMParser().parseFromString(value, "text/html");
+  const outerTable = parsed.body.querySelector("table[width='100%']");
+  const candidates = [parsed.body, outerTable].filter(Boolean);
+  const color = candidates
+    .map((element) => (
+      element.getAttribute("data-email-background") ||
+      element.style.backgroundColor ||
+      element.getAttribute("bgcolor")
+    ))
+    .map(safeHexColor)
+    .find(Boolean) || defaultEmailBackground;
+  const opacity = candidates
+    .map((element) => element.getAttribute("data-email-background-opacity"))
+    .find((item) => item !== null) ??
+    colorOpacity(candidates.map((element) => element.style.backgroundColor).find(Boolean));
+  return { color, opacity: safeOpacityValue(opacity) };
+}
+
+function applyEmailBackgroundToDocument(documentNode, color, opacity = 100) {
+  const styledColor = colorWithOpacity(color, opacity);
+  documentNode.body.setAttribute("data-email-background", color);
+  documentNode.body.setAttribute("data-email-background-opacity", String(opacity));
+  documentNode.body.style.backgroundColor = styledColor;
   const outerTable = documentNode.body.querySelector("table[width='100%']");
   if (outerTable) {
     outerTable.setAttribute("bgcolor", color);
-    outerTable.style.backgroundColor = color;
+    outerTable.setAttribute("data-email-background", color);
+    outerTable.setAttribute("data-email-background-opacity", String(opacity));
+    outerTable.style.backgroundColor = styledColor;
   }
 }
 
-function updateEmailBackgroundInHtml(value, color) {
+function updateEmailBackgroundInHtml(value, color, opacity = 100) {
   const parsed = new DOMParser().parseFromString(value, "text/html");
-  applyEmailBackgroundToDocument(parsed, color);
+  applyEmailBackgroundToDocument(parsed, color, opacity);
   const doctype = parsed.doctype ? "<!doctype html>\n" : "";
   return `${doctype}${parsed.documentElement.outerHTML}`;
 }
@@ -1167,8 +1449,9 @@ function sanitizeForExport(value) {
   return `<!doctype html>\n${parsed.documentElement.outerHTML}`;
 }
 
-function buildEmailHtml(content, backgroundColor, styles = "") {
+function buildEmailHtml(content, backgroundColor, styles = "", backgroundOpacity = 100) {
   const safeBackground = isSafeColor(backgroundColor) ? backgroundColor : defaultEmailBackground;
+  const styledBackground = colorWithOpacity(safeBackground, backgroundOpacity);
   const parsed = new DOMParser().parseFromString(content, "text/html");
   removeUnsafeMarkup(parsed);
 
@@ -1232,15 +1515,27 @@ function buildEmailHtml(content, backgroundColor, styles = "") {
 
   parsed.body.querySelectorAll("hr").forEach((rule) => {
     rule.setAttribute("role", "separator");
-    rule.style.cssText = "border: 0; border-top: 1px solid #d6e0e2; margin: 20px 0";
+    const rawColor = rule.getAttribute("data-email-divider-color") ||
+      rule.style.borderTopColor ||
+      "#d6e0e2";
+    const color = safeHexColor(rawColor) || "#d6e0e2";
+    const opacity = safeOpacityValue(
+      rule.getAttribute("data-email-divider-opacity"),
+      colorOpacity(rule.style.borderTopColor)
+    );
+    const width = safePixelValue(rule.getAttribute("data-email-divider-width") || rule.style.width, 100) ?? 100;
+    rule.style.border = "0";
+    rule.style.borderTop = `1px solid ${colorWithOpacity(color, opacity)}`;
+    rule.style.margin = rule.style.margin || "20px 0";
+    rule.style.width = `${width}%`;
   });
 
   const bodyHtml = parsed.body.innerHTML;
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Email preview</title>${styles ? `<style>${styles}</style>` : ""}</head>
-<body style="margin:0;padding:0;background-color:${safeBackground};">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${safeBackground}" style="width:100%;background-color:${safeBackground};">
+<body style="margin:0;padding:0;background-color:${styledBackground};" data-email-background="${safeBackground}" data-email-background-opacity="${safeOpacityValue(backgroundOpacity)}">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${safeBackground}" data-email-background="${safeBackground}" data-email-background-opacity="${safeOpacityValue(backgroundOpacity)}" style="width:100%;background-color:${styledBackground};">
     <tbody><tr><td align="center" style="padding:24px 12px;">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background-color:#ffffff;border-collapse:collapse;">
         <tbody><tr><td style="padding:32px 28px;color:#18323a;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;">${bodyHtml}</td></tr></tbody>
@@ -1274,6 +1569,41 @@ function ToolbarButton({ label, onClick, active = false, disabled = false, child
   );
 }
 
+function EmailColorControl({
+  label,
+  color,
+  opacity = 100,
+  disabled = false,
+  compact = false,
+  onColorChange,
+  onOpacityChange
+}) {
+  return (
+    <div className={`email-color-opacity-control${compact ? " is-compact" : ""}`}>
+      <input
+        type="color"
+        aria-label={`${label} color`}
+        value={safeHexColor(color) || "#ffffff"}
+        disabled={disabled}
+        onChange={(event) => onColorChange(event.target.value)}
+      />
+      <label className="email-color-opacity">
+        <input
+          type="range"
+          aria-label={`${label} opacity`}
+          min="0"
+          max="100"
+          step="1"
+          value={safeOpacityValue(opacity)}
+          disabled={disabled}
+          onChange={(event) => onOpacityChange(Number(event.target.value))}
+        />
+        <output>{safeOpacityValue(opacity)}%</output>
+      </label>
+    </div>
+  );
+}
+
 function getDesignTargets(editor) {
   const targets = [];
   const $from = editor.state.selection.$from;
@@ -1281,7 +1611,8 @@ function getDesignTargets(editor) {
     tableRow: { name: "section", label: "Section row", kind: "section" },
     emailContainer: { name: "container", label: "Container", kind: "container" },
     emailColumn: { name: "column", label: "Column", kind: "column" },
-    emailColumns: { name: "columns", label: "Columns", kind: "columns" }
+    emailColumns: { name: "columns", label: "Columns", kind: "columns" },
+    horizontalRule: { name: "divider", label: "Divider", kind: "divider" }
   };
 
   for (let depth = $from.depth; depth > 0; depth -= 1) {
@@ -1294,6 +1625,17 @@ function getDesignTargets(editor) {
       node,
       position: $from.before(depth),
       attrs: node.attrs
+    });
+  }
+
+  const selectedNode = editor.state.selection.node;
+  if (selectedNode?.type.name === "horizontalRule") {
+    targets.unshift({
+      ...targetDefinitions.horizontalRule,
+      type: selectedNode.type.name,
+      node: selectedNode,
+      position: editor.state.selection.from,
+      attrs: selectedNode.attrs
     });
   }
 
@@ -1332,6 +1674,7 @@ function getTargetDesign(target) {
   if (target?.kind === "button") {
     return {
       backgroundColor: target.attrs.emailButtonBackground || null,
+      backgroundOpacity: safeOpacityValue(target.attrs.emailButtonBackgroundOpacity),
       backgroundGradient: target.attrs.emailButtonGradient || null,
       borderColor: null,
       borderWidth: null,
@@ -1353,8 +1696,11 @@ function getTargetDesign(target) {
     borderColor: null,
     borderWidth: null,
     borderRadius: null,
+    dividerColor: null,
+    dividerWidth: null,
     height: null,
     heightMode: "min",
+    margin: {},
     padding: {}
   };
 }
@@ -1370,9 +1716,16 @@ function parseLinearGradient(value) {
     };
   }
 
-  const stops = match[2].split(/,\s*(?=#)/).map((part) => {
-    const stop = part.trim().match(/^(#[\da-f]{6})(?:\s+(\d+(?:\.\d+)?)%)?$/i);
-    return stop ? { color: stop[1], position: stop[2] ? Number(stop[2]) : null } : null;
+  const stops = splitCssList(match[2]).map((part) => {
+    const stop = part.match(/^(#[\da-f]{3,8}|rgba?\([^)]*\))(?:\s+(\d+(?:\.\d+)?)%)?$/i);
+    const color = stop ? safeHexColor(stop[1]) : null;
+    return color
+      ? {
+        color,
+        opacity: colorOpacity(stop[1]),
+        position: stop[2] ? Number(stop[2]) : null
+      }
+      : null;
   });
   if (stops.length < 2 || stops.length > 5 || stops.some((stop) => !stop)) {
     return {
@@ -1387,7 +1740,7 @@ function makeLinearGradient(config) {
   const angle = Math.min(360, Math.max(0, Number(config.angle) || 0));
   const stops = config.stops.map((stop, index) => {
     const position = Math.round((index / (config.stops.length - 1)) * 100);
-    return `${safeHexColor(stop.color) || "#12a899"} ${position}%`;
+    return `${colorWithOpacity(safeHexColor(stop.color) || "#12a899", stop.opacity ?? 100)} ${position}%`;
   });
   return `linear-gradient(${angle}deg, ${stops.join(", ")})`;
 }
@@ -1546,6 +1899,29 @@ function deleteCurrentBlock(editor) {
   editor.view.focus();
 }
 
+function duplicateCurrentSection(editor) {
+  const selected = findCurrentSection(editor);
+  if (!selected || selected.kind !== "section") return;
+
+  const cloneWithFreshIds = (node) => {
+    if (node.isText) return node;
+    const children = [];
+    node.forEach((child) => children.push(cloneWithFreshIds(child)));
+    const attrs = sourceNodeTypes.includes(node.type.name)
+      ? { ...node.attrs, sourceId: createEditorNodeId() }
+      : node.attrs;
+    return node.type.create(attrs, children.length ? children : null, node.marks);
+  };
+  const duplicate = cloneWithFreshIds(selected.node);
+  const insertPosition = selected.rowPosition + selected.node.nodeSize;
+  const transaction = editor.state.tr.insert(insertPosition, duplicate);
+  const selectionPosition = Math.min(insertPosition + 3, transaction.doc.content.size);
+  editor.view.dispatch(transaction.setSelection(
+    TextSelection.near(transaction.doc.resolve(selectionPosition))
+  ));
+  editor.view.focus();
+}
+
 function insertEmailSection(editor, content) {
   const { schema, selection } = editor.state;
   const selected = findCurrentSection(editor);
@@ -1645,6 +2021,11 @@ export default function EmailBuilder() {
   const [activeTitle, setActiveTitle] = useState("");
   const [rawHtml, setRawHtml] = useState("");
   const [emailBackground, setEmailBackground] = useState(defaultEmailBackground);
+  const [emailBackgroundOpacity, setEmailBackgroundOpacity] = useState(100);
+  const [textColor, setTextColor] = useState("#18323a");
+  const [textColorOpacity, setTextColorOpacity] = useState(100);
+  const [highlightColor, setHighlightColor] = useState("#fff3a6");
+  const [highlightOpacity, setHighlightOpacity] = useState(100);
   const [isHtmlMode, setIsHtmlMode] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingTemplate, setIsLoadingTemplate] = useState(false);
@@ -1670,7 +2051,7 @@ export default function EmailBuilder() {
   const [selectedStyleTargetName, setSelectedStyleTargetName] = useState("");
   const [gradientConfig, setGradientConfig] = useState({
     angle: 90,
-    stops: [{ color: "#12a899" }, { color: "#176183" }]
+    stops: [{ color: "#12a899", opacity: 100 }, { color: "#176183", opacity: 100 }]
   });
   const fileInputRef = useRef(null);
   const previewScrollTopRef = useRef(0);
@@ -1678,6 +2059,7 @@ export default function EmailBuilder() {
   const htmlModeRef = useRef(false);
   const suppressVisualSyncRef = useRef(false);
   const backgroundRef = useRef(defaultEmailBackground);
+  const backgroundOpacityRef = useRef(100);
   const stylesRef = useRef("");
   const sourceDocumentRef = useRef(null);
   const sourceBlockIdsRef = useRef(new Set());
@@ -1704,7 +2086,12 @@ export default function EmailBuilder() {
           sourceBlockIdsRef.current,
           ignoredEditorIdsRef.current
         )
-        : buildEmailHtml(currentEditor.getHTML(), backgroundRef.current, stylesRef.current));
+        : buildEmailHtml(
+          currentEditor.getHTML(),
+          backgroundRef.current,
+          stylesRef.current,
+          backgroundOpacityRef.current
+        ));
     }
   });
 
@@ -1723,6 +2110,16 @@ export default function EmailBuilder() {
       setFontSizeIsMixed(currentFontSize === "mixed");
       if (currentFontSize !== "mixed") {
         setFontSizeInput(currentFontSize.replace(/px$/i, ""));
+      }
+      const activeTextColor = editor.getAttributes("textStyle").color;
+      if (activeTextColor && safeHexColor(activeTextColor)) {
+        setTextColor(safeHexColor(activeTextColor));
+        setTextColorOpacity(colorOpacity(activeTextColor));
+      }
+      const activeHighlightColor = editor.getAttributes("highlight").color;
+      if (activeHighlightColor && safeHexColor(activeHighlightColor)) {
+        setHighlightColor(safeHexColor(activeHighlightColor));
+        setHighlightOpacity(colorOpacity(activeHighlightColor));
       }
 
       const targets = getDesignTargets(editor);
@@ -1780,7 +2177,8 @@ export default function EmailBuilder() {
 
   useEffect(() => {
     backgroundRef.current = emailBackground;
-  }, [emailBackground]);
+    backgroundOpacityRef.current = emailBackgroundOpacity;
+  }, [emailBackground, emailBackgroundOpacity]);
 
   useEffect(() => {
     htmlModeRef.current = isHtmlMode;
@@ -1838,14 +2236,18 @@ export default function EmailBuilder() {
     );
   }, [editor]);
 
-  const loadHtmlIntoEditor = useCallback((html, background = defaultEmailBackground) => {
+  const loadHtmlIntoEditor = useCallback((html, background = null) => {
     if (!editor) return;
+    const backgroundSettings = getEmailBackgroundSettings(html);
+    const nextBackground = background || backgroundSettings.color;
     previewScrollTopRef.current = 0;
     htmlModeRef.current = false;
     setIsHtmlMode(false);
-    backgroundRef.current = background;
+    backgroundRef.current = nextBackground;
+    backgroundOpacityRef.current = backgroundSettings.opacity;
     stylesRef.current = getEmailStyles(html);
-    setEmailBackground(background);
+    setEmailBackground(nextBackground);
+    setEmailBackgroundOpacity(backgroundSettings.opacity);
     setVisualEditorContent(html);
     setRawHtml(html);
   }, [editor, setVisualEditorContent]);
@@ -2062,16 +2464,37 @@ export default function EmailBuilder() {
     setMessage("");
   }
 
-  function updateEmailBackground(value) {
+  function updateEmailBackground(value, opacity = emailBackgroundOpacity) {
     if (!isSafeColor(value)) return;
+    const safeOpacity = safeOpacityValue(opacity);
     backgroundRef.current = value;
+    backgroundOpacityRef.current = safeOpacity;
     setEmailBackground(value);
+    setEmailBackgroundOpacity(safeOpacity);
     if (!isHtmlMode && sourceDocumentRef.current) {
-      applyEmailBackgroundToDocument(sourceDocumentRef.current, value);
+      applyEmailBackgroundToDocument(sourceDocumentRef.current, value, safeOpacity);
       setRawHtml(serializeVisualSource(sourceDocumentRef.current));
     } else {
-      setRawHtml(updateEmailBackgroundInHtml(rawHtml, value));
+      setRawHtml(updateEmailBackgroundInHtml(rawHtml, value, safeOpacity));
     }
+  }
+
+  function updateTextColor(value, opacity = textColorOpacity) {
+    if (!isSafeColor(value) || !editor) return;
+    
+    const safeOpacity = safeOpacityValue(opacity);
+    setTextColor(value);
+    setTextColorOpacity(safeOpacity);
+    editor.chain().setColor(colorWithOpacity(value, safeOpacity)).run();
+  }
+
+  function updateHighlightColor(value, opacity = highlightOpacity) {
+    if (!isSafeColor(value) || !editor) return;
+    
+    const safeOpacity = safeOpacityValue(opacity);
+    setHighlightColor(value);
+    setHighlightOpacity(safeOpacity);
+    editor.chain().setHighlight({ color: colorWithOpacity(value, safeOpacity) }).run();
   }
 
   function applySelectedDesign(patch) {
@@ -2080,6 +2503,9 @@ export default function EmailBuilder() {
       const linkPatch = {};
       if (Object.prototype.hasOwnProperty.call(patch, "backgroundColor")) {
         linkPatch.emailButtonBackground = patch.backgroundColor;
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, "backgroundOpacity")) {
+        linkPatch.emailButtonBackgroundOpacity = patch.backgroundOpacity;
       }
       if (Object.prototype.hasOwnProperty.call(patch, "backgroundGradient")) {
         linkPatch.emailButtonGradient = patch.backgroundGradient;
@@ -2097,7 +2523,7 @@ export default function EmailBuilder() {
           ...patch.padding
         };
       }
-      editor.chain().focus().extendMarkRange("link").updateAttributes("link", linkPatch).run();
+      editor.chain().extendMarkRange("link").updateAttributes("link", linkPatch).run();
       return;
     }
 
@@ -2124,18 +2550,21 @@ export default function EmailBuilder() {
         cellPosition += cell.nodeSize;
       });
       editor.view.dispatch(transaction);
-      editor.view.focus();
       return;
     }
 
-    editor.chain().focus().updateAttributes(selectedDesignTarget.type, {
+    editor.chain().updateAttributes(selectedDesignTarget.type, {
       emailDesign: nextDesign
     }).run();
   }
 
-  function applyBackgroundColor(value) {
+  function applyBackgroundColor(value, opacity = selectedDesign.backgroundOpacity ?? 100) {
     if (!safeHexColor(value)) return;
-    applySelectedDesign({ backgroundColor: value, backgroundGradient: null });
+    applySelectedDesign({
+      backgroundColor: value,
+      backgroundOpacity: safeOpacityValue(opacity),
+      backgroundGradient: null
+    });
   }
 
   function updateGradient(nextConfig) {
@@ -2143,6 +2572,7 @@ export default function EmailBuilder() {
     const gradient = makeLinearGradient(nextConfig);
     applySelectedDesign({
       backgroundColor: safeHexColor(nextConfig.stops[0]?.color) || "#12a899",
+      backgroundOpacity: safeOpacityValue(nextConfig.stops[0]?.opacity),
       backgroundGradient: gradient
     });
   }
@@ -2158,6 +2588,19 @@ export default function EmailBuilder() {
       nextPadding[side] = number;
     }
     applySelectedDesign({ padding: nextPadding });
+  }
+
+  function updateMargin(side, value) {
+    const currentMargin = selectedDesign.margin || {};
+    const nextMargin = { ...currentMargin };
+    if (value === "") {
+      delete nextMargin[side];
+    } else {
+      const number = Number(value);
+      if (!Number.isFinite(number) || number < 0 || number > 1600) return;
+      nextMargin[side] = number;
+    }
+    applySelectedDesign({ margin: nextMargin });
   }
 
   function updateButtonPadding(side, value) {
@@ -2182,6 +2625,13 @@ export default function EmailBuilder() {
     if (value === "") return;
     const number = Number(value);
     if (!Number.isFinite(number) || number < 0 || number > maximum) return;
+    if (property === "dividerWidth") {
+      applySelectedDesign({
+        dividerColor: safeHexColor(selectedDesign.dividerColor) || "#d6e0e2",
+        dividerWidth: number
+      });
+      return;
+    }
     applySelectedDesign({ [property]: number });
   }
 
@@ -2239,11 +2689,28 @@ export default function EmailBuilder() {
       return;
     }
 
-    insertEmailSection(editor, createSectionContent(editor.state.schema, type));
-    if (!["image", "button", "link"].includes(type)) return;
+    newSectionTargetRef.current = false;
+    setIsNewSectionTarget(false);
+    if (type === "text") {
+      editor.chain().focus().insertContent({
+        type: "paragraph",
+        content: [{ type: "text", text: "Write your email here." }]
+      }).run();
+      return;
+    }
+    if (type === "divider") {
+      editor.chain().focus().setHorizontalRule().run();
+      return;
+    }
+    if (type === "spacer") {
+      editor.chain().focus().insertContent({
+        type: "emailSpacer",
+        attrs: { height: 24 }
+      }).run();
+      return;
+    }
+    if (!["image", "button"].includes(type)) return;
 
-    newSectionTargetRef.current = true;
-    setIsNewSectionTarget(true);
     setInsertUrl("");
     setInsertLabel(type === "image" ? "Describe the image" : type === "button" ? "Learn more" : "Link text");
     setIsEditingExisting(false);
@@ -2695,15 +3162,42 @@ export default function EmailBuilder() {
                 </div>
                 <div className="email-toolbar-divider" />
                 <div className="email-toolbar-group">
-                  <label className="email-color-tool" title="Text color">
-                    <span>A</span><input aria-label="Text color" type="color" defaultValue="#18323a" disabled={!editor} onChange={(event) => editor?.chain().focus().setColor(event.target.value).run()} />
-                  </label>
-                  <label className="email-color-tool is-highlight" title="Text background color">
-                    <span>▰</span><input aria-label="Text background color" type="color" defaultValue="#fff3a6" disabled={!editor} onChange={(event) => editor?.chain().focus().setHighlight({ color: event.target.value }).run()} />
-                  </label>
-                  <label className="email-color-tool is-email-color" title="Email background color">
-                    <span>▧</span><input aria-label="Email background color" type="color" value={emailBackground} disabled={!editor} onChange={(event) => updateEmailBackground(event.target.value)} />
-                  </label>
+                  <div className="email-color-tool" title="Text color">
+                    <span>A</span>
+                    <EmailColorControl
+                      label="Text color"
+                      color={textColor}
+                      opacity={textColorOpacity}
+                      compact
+                      disabled={!editor}
+                      onColorChange={(color) => updateTextColor(color)}
+                      onOpacityChange={(opacity) => updateTextColor(textColor, opacity)}
+                    />
+                  </div>
+                  <div className="email-color-tool is-highlight" title="Text background color">
+                    <span>▰</span>
+                    <EmailColorControl
+                      label="Text background color"
+                      color={highlightColor}
+                      opacity={highlightOpacity}
+                      compact
+                      disabled={!editor}
+                      onColorChange={(color) => updateHighlightColor(color)}
+                      onOpacityChange={(opacity) => updateHighlightColor(highlightColor, opacity)}
+                    />
+                  </div>
+                  <div className="email-color-tool is-email-color" title="Email background color">
+                    <span>▧</span>
+                    <EmailColorControl
+                      label="Email background color"
+                      color={emailBackground}
+                      opacity={emailBackgroundOpacity}
+                      compact
+                      disabled={!editor}
+                      onColorChange={(color) => updateEmailBackground(color)}
+                      onOpacityChange={(opacity) => updateEmailBackground(emailBackground, opacity)}
+                    />
+                  </div>
                 </div>
                 <div className="email-toolbar-divider" />
                 <div className="email-toolbar-group">
@@ -2761,14 +3255,15 @@ export default function EmailBuilder() {
                     event.target.value = "";
                   }}>
                     <option value="" disabled>Choose…</option>
-                    <optgroup label="Content elements">
-                      <option value="text">Text row</option>
-                      <option value="image">Image row</option>
-                      <option value="button">Button row</option>
-                      <option value="divider">Divider row</option>
-                      <option value="spacer">Spacer row</option>
-                    </optgroup>
+                      <optgroup label="Content elements">
+                        <option value="text">Text</option>
+                        <option value="image">Image</option>
+                        <option value="button">Button</option>
+                        <option value="divider">Divider</option>
+                        <option value="spacer">Spacer</option>
+                      </optgroup>
                   </select>
+                    <ToolbarButton label="Duplicate section below" disabled={!editor || !hasEmail || isHtmlMode || selectedSection?.kind !== "section"} onClick={() => duplicateCurrentSection(editor)}><FiCopy /></ToolbarButton>
                   <ToolbarButton label="Move section up" disabled={!editor || !hasEmail || isHtmlMode || !selectedSection || selectedSection.index === 0} onClick={() => moveCurrentSection(editor, -1)}><FiArrowUp /></ToolbarButton>
                   <ToolbarButton label="Move section down" disabled={!editor || !hasEmail || isHtmlMode || !selectedSection || selectedSection.index >= selectedSection.count - 1} onClick={() => moveCurrentSection(editor, 1)}><FiArrowDown /></ToolbarButton>
                   <ToolbarButton label="Delete section" disabled={!editor || !hasEmail || isHtmlMode || !selectedSection} onClick={() => deleteCurrentSection(editor)}><FiTrash2 /></ToolbarButton>
@@ -2809,16 +3304,23 @@ export default function EmailBuilder() {
                   <div className="email-design-controls">
                     <div className="email-design-group">
                       <h3>Background</h3>
-                      <label className="email-design-color">
+                      <div className="email-design-color">
                         <span>{selectedDesignTarget?.kind === "button" ? "Button fill" : "Fill color"}</span>
-                        <input
-                          type="color"
-                          aria-label={selectedDesignTarget?.kind === "button" ? "Button fill color" : "Selected element background color"}
-                          value={safeHexColor(selectedDesign.backgroundColor) || "#ffffff"}
+                        <EmailColorControl
+                          label={selectedDesignTarget?.kind === "button" ? "Button fill" : "Selected element background"}
+                          color={selectedDesign.backgroundColor}
+                          opacity={selectedDesign.backgroundOpacity ?? 100}
                           disabled={!canEditDesign}
-                          onChange={(event) => applyBackgroundColor(event.target.value)}
+                          onColorChange={(color) => applyBackgroundColor(
+                            color,
+                            selectedDesign.backgroundOpacity ?? 100
+                          )}
+                          onOpacityChange={(opacity) => applyBackgroundColor(
+                            selectedDesign.backgroundColor || "#ffffff",
+                            opacity
+                          )}
                         />
-                      </label>
+                      </div>
                       <label className="email-gradient-toggle">
                         <input
                           type="checkbox"
@@ -2829,7 +3331,10 @@ export default function EmailBuilder() {
                               const color = safeHexColor(selectedDesign.backgroundColor) || gradientConfig.stops[0].color;
                               updateGradient({
                                 ...gradientConfig,
-                                stops: [{ color }, ...gradientConfig.stops.slice(1)]
+                                stops: [{
+                                  color,
+                                  opacity: selectedDesign.backgroundOpacity ?? 100
+                                }, ...gradientConfig.stops.slice(1)]
                               });
                             } else {
                               applySelectedDesign({ backgroundGradient: null });
@@ -2861,16 +3366,22 @@ export default function EmailBuilder() {
                           </label>
                           <div className="email-gradient-stops">
                             {gradientConfig.stops.map((stop, index) => (
-                              <label key={`gradient-stop-${index}`} className="email-gradient-stop">
+                              <div key={`gradient-stop-${index}`} className="email-gradient-stop">
                                 <span>Stop {index + 1}</span>
-                                <input
-                                  type="color"
-                                  aria-label={`Gradient stop ${index + 1} color`}
-                                  value={safeHexColor(stop.color) || "#12a899"}
+                                <EmailColorControl
+                                  label={`Gradient stop ${index + 1}`}
+                                  color={stop.color}
+                                  opacity={stop.opacity ?? 100}
                                   disabled={!canEditDesign}
-                                  onChange={(event) => {
+                                  onColorChange={(color) => {
                                     const stops = gradientConfig.stops.map((item, stopIndex) => (
-                                      stopIndex === index ? { ...item, color: event.target.value } : item
+                                      stopIndex === index ? { ...item, color } : item
+                                    ));
+                                    updateGradient({ ...gradientConfig, stops });
+                                  }}
+                                  onOpacityChange={(opacity) => {
+                                    const stops = gradientConfig.stops.map((item, stopIndex) => (
+                                      stopIndex === index ? { ...item, opacity } : item
                                     ));
                                     updateGradient({ ...gradientConfig, stops });
                                   }}
@@ -2888,7 +3399,7 @@ export default function EmailBuilder() {
                                     <FiX aria-hidden="true" />
                                   </button>
                                 )}
-                              </label>
+                              </div>
                             ))}
                             {gradientConfig.stops.length < 5 && (
                               <button
@@ -2909,41 +3420,65 @@ export default function EmailBuilder() {
                           </div>
                         </div>
                       )}
-                      <label className="email-gradient-toggle">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(selectedDesign.borderColor && selectedDesign.borderWidth > 0)}
-                          disabled={!canEditBorder}
-                          onChange={(event) => {
-                            if (event.target.checked) {
-                              applySelectedDesign({
-                                borderColor: safeHexColor(selectedDesign.borderColor) || "#18323a",
-                                borderWidth: safePixelValue(selectedDesign.borderWidth, 20) || 1,
-                                borderRadius: safePixelValue(selectedDesign.borderRadius, 100) ?? 0
-                              });
-                            } else {
-                              applySelectedDesign({
-                                borderColor: null,
-                                borderWidth: null,
-                                borderRadius: null
-                              });
-                            }
-                          }}
-                        />
-                        <span>Add border</span>
-                      </label>
-                      {selectedDesign.borderColor && selectedDesign.borderWidth > 0 && (
-                        <div className="email-border-controls">
-                          <label className="email-design-color">
-                            <span>Border color</span>
+                      {selectedDesignTarget?.kind !== "button" && selectedDesignTarget?.type !== "horizontalRule" && (
+                        <label>
+                          <span>Border radius</span>
+                          <div className="email-unit-input">
                             <input
-                              type="color"
-                              aria-label="Selected element border color"
-                              value={safeHexColor(selectedDesign.borderColor) || "#18323a"}
+                              aria-label="Border radius in pixels"
+                              type="number"
+                              min="0"
+                              max="100"
+                              value={selectedDesign.borderRadius ?? 0}
                               disabled={!canEditBorder}
-                              onChange={(event) => applySelectedDesign({ borderColor: event.target.value })}
+                              onChange={(event) => updateBorderDimension("borderRadius", event.target.value, 100)}
                             />
+                            <span>px</span>
+                          </div>
+                        </label>
+                      )}
+                      {selectedDesignTarget?.type !== "horizontalRule" && (
+                        <>
+                          <label className="email-gradient-toggle">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(selectedDesign.borderColor && selectedDesign.borderWidth > 0)}
+                              disabled={!canEditBorder}
+                              onChange={(event) => {
+                                if (event.target.checked) {
+                                  applySelectedDesign({
+                                    borderColor: safeHexColor(selectedDesign.borderColor) || "#18323a",
+                                    borderWidth: safePixelValue(selectedDesign.borderWidth, 20) || 1
+                                  });
+                                } else {
+                                  applySelectedDesign({
+                                    borderColor: null,
+                                    borderWidth: null
+                                  });
+                                }
+                              }}
+                            />
+                            <span>Add border</span>
                           </label>
+                          {selectedDesign.borderColor && selectedDesign.borderWidth > 0 && (
+                        <div className="email-border-controls">
+                          <div className="email-design-color">
+                            <span>Border color</span>
+                            <EmailColorControl
+                              label="Border"
+                              color={selectedDesign.borderColor}
+                              opacity={selectedDesign.borderOpacity ?? 100}
+                              disabled={!canEditBorder}
+                              onColorChange={(color) => applySelectedDesign({
+                                borderColor: color,
+                                borderOpacity: selectedDesign.borderOpacity ?? 100
+                              })}
+                              onOpacityChange={(borderOpacity) => applySelectedDesign({
+                                borderColor: selectedDesign.borderColor || "#18323a",
+                                borderOpacity
+                              })}
+                            />
+                          </div>
                           <div className="email-dimension-row">
                             <label>
                               <span>Border size</span>
@@ -2960,23 +3495,10 @@ export default function EmailBuilder() {
                                 <span>px</span>
                               </div>
                             </label>
-                            <label>
-                              <span>Border radius</span>
-                              <div className="email-unit-input">
-                                <input
-                                  aria-label="Border radius in pixels"
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  value={selectedDesign.borderRadius ?? 0}
-                                  disabled={!canEditBorder}
-                                  onChange={(event) => updateBorderDimension("borderRadius", event.target.value, 100)}
-                                />
-                                <span>px</span>
-                              </div>
-                            </label>
                           </div>
                         </div>
+                          )}
+                        </>
                       )}
                     </div>
 
@@ -3020,6 +3542,68 @@ export default function EmailBuilder() {
                             </div>
                           </label>
                         </div>
+                      ) : selectedDesignTarget?.type === "horizontalRule" ? (
+                        <>
+                          <div className="email-dimension-row">
+                            <div className="email-design-color">
+                              <span>Divider color</span>
+                              <EmailColorControl
+                                label="Divider"
+                                color={selectedDesign.dividerColor}
+                                opacity={selectedDesign.dividerOpacity ?? 100}
+                                disabled={!canEditDimensions}
+                                onColorChange={(color) => applySelectedDesign({
+                                  dividerColor: color,
+                                  dividerOpacity: selectedDesign.dividerOpacity ?? 100,
+                                  dividerWidth: selectedDesign.dividerWidth ?? 100
+                                })}
+                                onOpacityChange={(dividerOpacity) => applySelectedDesign({
+                                  dividerColor: selectedDesign.dividerColor || "#d6e0e2",
+                                  dividerOpacity,
+                                  dividerWidth: selectedDesign.dividerWidth ?? 100
+                                })}
+                              />
+                            </div>
+                            <label>
+                              <span>Divider width</span>
+                              <div className="email-unit-input">
+                                <input
+                                  aria-label="Divider width in percent"
+                                  type="number"
+                                  min="1"
+                                  max="100"
+                                  value={selectedDesign.dividerWidth ?? 100}
+                                  disabled={!canEditDimensions}
+                                  onChange={(event) => updateBorderDimension("dividerWidth", event.target.value, 100)}
+                                />
+                                <span>%</span>
+                              </div>
+                            </label>
+                          </div>
+                          <div className="email-spacing-subsection email-spacing-margin">
+                            <strong>Margin</strong>
+                            <div className="email-padding-grid" aria-label="Margin in pixels">
+                              {["top", "bottom", "left", "right"].map((side) => (
+                                <label key={side}>
+                                  <span>{side[0].toUpperCase() + side.slice(1)}</span>
+                                  <div className="email-unit-input">
+                                    <input
+                                      aria-label={`${side} margin in pixels`}
+                                      type="number"
+                                      min="0"
+                                      max="1600"
+                                      value={selectedDesign.margin?.[side] ?? ""}
+                                      placeholder="Auto"
+                                      disabled={!canEditDimensions}
+                                      onChange={(event) => updateMargin(side, event.target.value)}
+                                    />
+                                    <span>px</span>
+                                  </div>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        </>
                       ) : (
                         <>
                           <div className="email-dimension-row">
@@ -3051,25 +3635,51 @@ export default function EmailBuilder() {
                               </select>
                             </label>
                           </div>
-                          <div className="email-padding-grid" aria-label="Padding in pixels">
-                            {["top", "right", "bottom", "left"].map((side) => (
-                          <label key={side}>
-                            <span>{side[0].toUpperCase() + side.slice(1)}</span>
-                            <div className="email-unit-input">
-                              <input
-                                aria-label={`${side} padding in pixels`}
-                                type="number"
-                                min="0"
-                                max="1600"
-                                value={selectedDesign.padding?.[side] ?? ""}
-                                placeholder="Auto"
-                                disabled={!canEditDimensions}
-                                onChange={(event) => updatePadding(side, event.target.value)}
-                              />
-                              <span>px</span>
+                          <div className="email-spacing-subsection">
+                            <strong>Padding</strong>
+                            <div className="email-padding-grid" aria-label="Padding in pixels">
+                              {["top", "bottom", "left", "right"].map((side) => (
+                                <label key={side}>
+                                  <span>{side[0].toUpperCase() + side.slice(1)}</span>
+                                  <div className="email-unit-input">
+                                    <input
+                                      aria-label={`${side} padding in pixels`}
+                                      type="number"
+                                      min="0"
+                                      max="1600"
+                                      value={selectedDesign.padding?.[side] ?? ""}
+                                      placeholder="Auto"
+                                      disabled={!canEditDimensions}
+                                      onChange={(event) => updatePadding(side, event.target.value)}
+                                    />
+                                    <span>px</span>
+                                  </div>
+                                </label>
+                              ))}
                             </div>
-                          </label>
-                          ))}
+                          </div>
+                          <div className="email-spacing-subsection email-spacing-margin">
+                            <strong>Margin</strong>
+                            <div className="email-padding-grid" aria-label="Margin in pixels">
+                              {["top", "bottom", "left", "right"].map((side) => (
+                                <label key={side}>
+                                  <span>{side[0].toUpperCase() + side.slice(1)}</span>
+                                  <div className="email-unit-input">
+                                    <input
+                                      aria-label={`${side} margin in pixels`}
+                                      type="number"
+                                      min="0"
+                                      max="1600"
+                                      value={selectedDesign.margin?.[side] ?? ""}
+                                      placeholder="Auto"
+                                      disabled={!canEditDimensions}
+                                      onChange={(event) => updateMargin(side, event.target.value)}
+                                    />
+                                    <span>px</span>
+                                  </div>
+                                </label>
+                              ))}
+                            </div>
                           </div>
                         </>
                       )}
@@ -3099,10 +3709,16 @@ export default function EmailBuilder() {
                       >
                         <FiCopy aria-hidden="true" /> Copy HTML
                       </button>
-                      <label className="email-canvas-background">
+                      <div className="email-canvas-background">
                         <span>Background</span>
-                        <input type="color" value={emailBackground} onChange={(event) => updateEmailBackground(event.target.value)} />
-                      </label>
+                        <EmailColorControl
+                          label="Email background"
+                          color={emailBackground}
+                          opacity={emailBackgroundOpacity}
+                          onColorChange={(color) => updateEmailBackground(color)}
+                          onOpacityChange={(opacity) => updateEmailBackground(emailBackground, opacity)}
+                        />
+                      </div>
                     </div>
                   </div>
                   {isHtmlMode ? (
